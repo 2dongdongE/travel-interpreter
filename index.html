@@ -197,6 +197,24 @@
   }
   .lang[aria-pressed="true"] i{color:var(--amber)}
 
+  /* ── 자막만 보기 토글 ───────────────────── */
+  .subrow{margin-top:8px}
+  .subbtn{
+    appearance:none;width:100%;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;gap:7px;
+    padding:9px 10px;border-radius:10px;border:1px dashed var(--line-2);
+    background:transparent;color:var(--dim);
+    font-family:Pretendard,sans-serif;font-size:12.5px;
+    transition:border-color .16s,background .16s,color .16s;
+  }
+  .subbtn b{font-weight:600}
+  .subbtn .sbdot{width:7px;height:7px;border-radius:50%;background:currentColor;opacity:.5}
+  .subbtn[aria-pressed="true"]{
+    color:var(--mint);border-style:solid;
+    border-color:color-mix(in srgb,var(--mint) 45%,transparent);
+  }
+  .subbtn[aria-pressed="true"] .sbdot{opacity:1}
+
   /* ── 전광판 ─────────────────────────────── */
   .board{
     position:relative;margin-top:14px;overflow:hidden;
@@ -460,6 +478,14 @@
         <b>카메라 AI</b><i>비추고 묻기</i>
       </button>
     </nav>
+
+    <div class="subrow" id="subRow">
+      <button class="subbtn" id="subOnly" type="button" aria-pressed="true">
+        <span class="sbdot" aria-hidden="true"></span>
+        <b>자막만 보기</b>
+        <span id="subOnlyText">음성은 끄고 글자로만</span>
+      </button>
+    </div>
   </header>
 
   <main>
@@ -537,6 +563,7 @@
           <span id="dSess">세션 멈춤</span>
           <span id="dMsg">마지막 —</span>
           <span id="dRecv">받은 소리 0B</span>
+          <span id="dOut">출력 음성</span>
           <span id="dCtx">마이크 —</span>
           <span id="dRs">리샘플 —</span>
           <span id="dFlow">턴 대기 · 부분자막 — · VAD 350ms</span>
@@ -565,6 +592,7 @@
       <div class="foldbody help">
         <ol>
           <li><b>듣기 통역</b>: 시작을 누르고 상대에게 들려주면, 무슨 말이든 1~2초 만에 한국어 음성과 자막으로 나옵니다. 내가 한국어로 말하면 조용히 넘깁니다.</li>
+          <li><b>자막만 보기</b>: 기본으로 켜져 있어 번역 음성 없이 글자만 띄웁니다. 유튜브·강의를 조용히 따라갈 때 쓰고, 끄면 음성도 함께 나옵니다. 카메라 AI 는 그대로 음성으로 답합니다.</li>
           <li><b>양방향 대화</b>: 서로 번갈아 말해도 알아서 언어를 가려 통역합니다. 상대 언어를 골라 두면 더 정확합니다.</li>
           <li><b>카메라 AI</b>: 후면 카메라로 메뉴판·간판을 비추고 한국어로 물어보면 화면을 보고 답해 줍니다.</li>
           <li>키는 위 <b>키 없음</b> 배지를 눌러 넣습니다. 무료 등급 키로도 되고, 이 폰 브라우저에만 남습니다.</li>
@@ -598,10 +626,16 @@
   var $ = function(id){ return document.getElementById(id); };
 
   var K_KEY = "tr.gemini_key", K_MODE = "tr.mode.v3", K_TALK = "tr.talk.v3", K_HIST = "ti.hist.v2", K_MIC = "tr.mic.v1";
+  var K_SUB = "tr.sub.v1";
   var HIST_MAX = 10;
   var WS_BASE = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
   var M_TRANSLATE = "models/gemini-4-live-translate";
   var M_LIVE = "models/gemini-4-live";
+  /* 자막 전용: 라이브 대화 모델은 TEXT 출력을 받지 않으므로(오디오 전용),
+     글자만 내는 라이브 모델로 들은 말을 받고 텍스트 모델로 번역해 글자만 흘린다. */
+  var M_TRANS = "models/gemini-transcribe-live-1";
+  var M_TX = "gemini-3.5-flash-lite";
+  var TX_BASE = "https://generativelanguage.googleapis.com/v1beta/models/";
 
   var TALK = {
     en:{code:"en", label:"English", name:"영어"},
@@ -626,6 +660,8 @@
     vadOff:false, vadTried:false, vadDenied:false, vadMs:350,
     reconnectT:null, watchT:null, wake:null, noticeT:null, keyPanelOpen:false,
     micPath:"", micState:"", micRaw:false, workletT:null, openT:null, diagT:null,
+    subOnly:true, pipe:"voice", subFail:false, gotInText:false, trQ:[], trBusy:false, trHist:[],
+    lastInT:"", lastInAt:0, sessSub:false,
     sessText:"멈춤", msgType:"", diagOpen:true, hint:"",
     sentChunks:0, sentSec:0, recvBytes:0, level:0, peakSm:0,
     wsOpenedAt:0, liveAt:0, lastFrameAt:0, lastLoudAt:0, lastSendAt:0,
@@ -648,6 +684,8 @@
   var dSent = $("dSent"), dPath = $("dPath"), dSess = $("dSess"), dMsg = $("dMsg"), dRecv = $("dRecv"), dCtxEl = $("dCtx");
   var dCps = $("dCps"), dRs = $("dRs"), dFlow = $("dFlow");
   var diagHint = $("diagHint"), micModeEl = $("micMode");
+  var dOutEl = $("dOut");
+  var subOnlyEl = $("subOnly"), subOnlyText = $("subOnlyText"), subRowEl = $("subRow");
 
   var canSpeak = (typeof window.speechSynthesis !== "undefined") &&
                  (typeof window.SpeechSynthesisUtterance !== "undefined");
@@ -663,7 +701,39 @@
     var t = lsGet(K_TALK);
     if (t && TALK[t]) S.talk = t;
     S.micRaw = lsGet(K_MIC) === "1";
+    S.subOnly = lsGet(K_SUB) !== "0";   /* 처음 쓰는 사람은 자막 전용(음성 꺼짐)으로 시작 */
   }
+
+  /* ── 자막 전용 여부 ────────────────────────
+     카메라는 사용자가 "잘 된다"고 한 화면이라 건들지 않는다(항상 음성).
+     바꿈은 다음 시작부터 적용되므로, 도중에 토글을 누르면 지금 세션은 그대로 둔다. */
+  function subtitleOn(){ return S.subOnly && S.mode !== "camera"; }
+  function sessSub(){ return S.want ? !!S.sessSub : subtitleOn(); }
+  function audioPlays(){ return !sessSub(); }
+  function textPipe(){ return !!S.want && S.pipe === "text"; }
+  function outModeText(){ return sessSub() ? "출력 자막 전용" : "출력 음성"; }
+
+  function renderSub(){
+    var on = subtitleOn();
+    if (subRowEl) subRowEl.hidden = S.mode === "camera";
+    if (!subOnlyEl) return;
+    subOnlyEl.setAttribute("aria-pressed", on ? "true" : "false");
+    if (subOnlyText){
+      subOnlyText.textContent = on ? "음성은 끄고 글자로만" : "음성도 함께 들려줌";
+    }
+  }
+  if (subOnlyEl) subOnlyEl.addEventListener("click", function(){
+    S.subOnly = !S.subOnly;
+    lsSet(K_SUB, S.subOnly ? "1" : "0");
+    renderSub();
+    renderDiag();
+    if (S.want) notice(S.subOnly
+      ? "다음 시작부터 자막만 나옵니다(음성 꺼짐)."
+      : "다음 시작부터 번역 음성도 함께 나옵니다.", true);
+    else notice(S.subOnly
+      ? "자막만 보기: 번역 음성을 끕니다."
+      : "번역 음성도 함께 재생합니다.");
+  });
 
   /* ── 상태 · 안내 ──────────────────────── */
   function setState(kind, text){
@@ -733,6 +803,7 @@
   }
   function renderDiag(){
     if (updateFlow) updateFlow();
+    if (dOutEl) dOutEl.textContent = outModeText();
     if (!dSent) return;
     dSent.textContent = "보낸 소리 " + fmtSec(S.sentSec) + "초";
     if (dCps) dCps.textContent = "보내기 " + (S.cps || 0) + "청크/초";
@@ -799,9 +870,11 @@
       h = "브라우저가 마이크 처리를 멈췄어요. 화면을 한 번 눌러 주세요.";
     } else if (S.sentChunks > 0 && t - (S.lastLoudAt || S.liveAt || t) > 6000){
       h = "거의 무음이에요. 폰을 입 가까이 대거나 스피커 볼륨을 올려 주세요.";
-    } else if (S.recvBytes > 0 && !S.gotOutText && S.liveAt && t - S.liveAt > 8000){
+    } else if (textPipe() && S.gotInText && !S.gotOutText && S.liveAt && t - S.liveAt > 8000){
+      h = "듣는 글은 오는데 번역 글이 안 와요.";
+    } else if (!textPipe() && S.recvBytes > 0 && !S.gotOutText && S.liveAt && t - S.liveAt > 8000){
       h = "번역 음성은 오는데 자막이 안 와요.";
-    } else if (S.sentChunks > 0 && S.recvBytes === 0 && !S.gotOutText && S.liveAt && t - S.liveAt > 15000){
+    } else if (!textPipe() && S.sentChunks > 0 && S.recvBytes === 0 && !S.gotOutText && S.liveAt && t - S.liveAt > 15000){
       h = "소리는 보내지는데 서버 응답이 없어요.";
     }
     showHint(h);
@@ -1059,6 +1132,8 @@
       barHint.textContent = "카메라를 비추고 한국어로 물어보세요";
     }
     if (!S.want){ setHeard(""); setOut(""); }
+    renderSub();
+    renderDiag();
     lsSet(K_MODE, S.mode);
     lsSet(K_TALK, S.talk);
   }
@@ -1342,6 +1417,12 @@
 
   function playPcm(b64){
     if (!b64) return;
+    /* 자막 전용: 소리는 만들지도, 큐에 넣지도, 재생하지도 않는다(받은 양만 진단에 센다). */
+    if (!audioPlays()){
+      try { S.recvBytes += (atob(b64).length >> 1) * 2; } catch(e){}
+      renderDiag();
+      return;
+    }
     initOut();
     if (!S.outCtx) return;
     var bin, i;
@@ -1465,6 +1546,7 @@
   }
 
   function buildSetup(){
+    if (textPipe()) return { setup: textSetup() };
     if (S.mode === "listen"){
       var st = {
         model: M_TRANSLATE,
@@ -1489,6 +1571,18 @@
     };
     if (vadActive()) s2.realtimeInputConfig = vadConfig();
     return { setup: s2 };
+  }
+
+  /* 자막 전용 setup: 글자만 받는 라이브 모델에 TEXT 만 요청한다.
+     (대화 모델 gemini-4-live / translate 모델은 AUDIO 출력만 받고 TEXT 는 1007 로 거부된다.) */
+  function textSetup(){
+    var st = {
+      model: M_TRANS,
+      inputAudioTranscription: {},
+      generationConfig: { responseModalities: ["TEXT"] }
+    };
+    if (vadActive()) st.realtimeInputConfig = vadConfig();
+    return st;
   }
 
   /* ── WebSocket ────────────────────────── */
@@ -1603,6 +1697,12 @@
         return;
       }
       var et = fatalText(em);
+      /* 자막 전용의 글자 모델이 안 열리면 음성은 끈 채로 기존 통역 경로로 이어 간다.
+         (사용자가 승인한 "음성 끔" 을 되돌리지 않는다 — 재생만 막는다) */
+      if (!S.wsOk && textPipe() && !S.subFail && !hardKeyError(em)){
+        subFailTo("이 키에서는 글자 전용 모델이 안 열려, 음성은 끈 채 글자로 이어 갈게요.");
+        return;
+      }
       if (!S.wsOk || isFatalReason(em)) stop(et);
       else notice(et, true);
       return;
@@ -1633,17 +1733,33 @@
     var parts = (sc.modelTurn && sc.modelTurn.parts) || [], i, hadAudio = false;
     for (i = 0; i < parts.length; i++){
       var p = parts[i];
-      if (p && p.inlineData && p.inlineData.data){ playPcm(p.inlineData.data); hadAudio = true; }
+      if (!p) continue;
+      if (p.inlineData && p.inlineData.data){ playPcm(p.inlineData.data); hadAudio = true; }
+      /* TEXT 모달리티에서는 번역/인식 결과가 글자 조각으로 이쪽에 올 수도 있다. */
+      else if (p.text && textPipe()) showInterim(p.text);
     }
     if (hadAudio) setTurn("translate");
 
     if (sc.interrupted) stopPlayback();
 
-    if (sc.inputTranscription && sc.inputTranscription.text) pushTrans("in", sc.inputTranscription.text);
+    if (sc.inputTranscription && sc.inputTranscription.text){
+      if (textPipe()) onSubtitleIn(sc.inputTranscription.text, sc.inputTranscription.languageCode);
+      else pushTrans("in", sc.inputTranscription.text);
+    }
     if (sc.interimInputTranscription && sc.interimInputTranscription.text) showInterim(sc.interimInputTranscription.text);
     if (sc.outputTranscription && sc.outputTranscription.text) pushTrans("out", sc.outputTranscription.text);
 
-    if (sc.turnComplete) endTurn();
+    if (sc.turnComplete){
+      if (textPipe()){
+        /* 글자 조각으로만 온 경우 턴이 끝날 때 그 문장을 번역한다(inputTranscription 과 중복되지 않게). */
+        var fin = String(S.inmid || S.part || "").trim();
+        if (fin) onSubtitleIn(fin, "");
+        S.interim = ""; S.part = ""; S.inmid = "";
+        paintHeard();
+      } else {
+        endTurn();
+      }
+    }
     renderDiag();
   }
 
@@ -1741,6 +1857,203 @@
     return "대화·" + (TALK[S.talk] ? TALK[S.talk].name : "영어");
   }
 
+  /* ── 자막 전용: 소리 없이 글자만 ─────────────────────────────
+     라이브 대화 모델은 AUDIO 출력만 받는다(문서: 출력 오디오, 글자는 outputTranscription).
+     translate 모델도 마찬가지로 오디오 전용이다. 그래서 글자 전용은 두 단계로 돈다.
+       ① gemini-transcribe-live-1 라이브 세션(TEXT) → 들린 말 + 부분 자막
+       ② 문장이 끝날 때마다 텍스트 모델(gemini-3.5-flash-lite)을 streamGenerateContent 로
+          불러 번역 글을 조각나는 대로 전광판에 누적한다.
+     이 경로에서는 24kHz 출력 오디오를 만들지도, 큐에 넣지도, 재생하지도 않는다. */
+
+  function subInstruction(code){
+    var head = "You are a real-time subtitle translator for a Korean traveler. ";
+    var tail = " Output ONLY the translation. No explanations, no quotes, no language labels, no greetings, no extra words.";
+    if (S.mode === "talk"){
+      if (S.talk === "auto"){
+        return head + "Translate the utterance between Korean and the other speaker's language: if it is Korean, " +
+          "translate it into the other speaker's language; if it is another language, translate it into natural Korean." + tail;
+      }
+      var t = TALK[S.talk] || TALK.en;
+      return head + "Translate the utterance between Korean and " + t.label + ": if it is Korean, translate it into " +
+        "natural " + t.label + "; if it is " + t.label + " or another foreign language, translate it into natural Korean." + tail;
+    }
+    return head + "Translate the utterance into natural, short, easy Korean subtitles." + tail +
+      " If the utterance is already Korean, output nothing at all.";
+  }
+
+  /* 앞 문장 두 개를 같이 보내 말투와 대명사가 이어지게 한다. */
+  function subContents(text){
+    var c = [], h = S.trHist || [], i;
+    for (i = Math.max(0, h.length - 2); i < h.length; i++){
+      c.push({ role: "user", parts: [{ text: h[i].q }] });
+      c.push({ role: "model", parts: [{ text: h[i].a }] });
+    }
+    c.push({ role: "user", parts: [{ text: String(text || "") }] });
+    return c;
+  }
+
+  /* 문장(확정 자막)이 날아오면: 앞 자막이 이미 다 나온 경우에만 전광판을 비운다. */
+  function onSubtitleIn(text, code){
+    var t = String(text || "").trim();
+    if (!t) return;
+    /* 같은 문장이 두 경로(inputTranscription · 모델 글자 조각)로 겹처 오는 것을 막는다. */
+    if (t === S.lastInT && Date.now() - (S.lastInAt || 0) < 6000) return;
+    S.lastInT = t; S.lastInAt = Date.now();
+    S.gotInText = true;
+    var idle = !S.trBusy && !(S.trQ && S.trQ.length);
+    if (idle){ S.seg.out = ""; setOut(""); }
+    S.seg.inp = t;
+    S.interim = ""; S.part = ""; S.inmid = "";
+    paintHeard();
+    setTurn("heard");
+    /* 듣기 통역에서 내가 한국어로 말한 것은 넘기기(기존 동작과 같게). */
+    if (S.mode === "listen" && /^ko/i.test(String(code || ""))) return;
+    queueTranslate(t, code);
+  }
+
+  function appendOut(piece){
+    var p = String(piece || "");
+    if (!p) return;
+    S.gotOutText = true;
+    S.seg.out = (S.seg.out || "") + p;
+    showOut();
+    showSpeak(S.seg.out);
+    setTurn("translate");
+  }
+
+  function queueTranslate(text, code){
+    S.trQ.push({ q: text, code: code || "" });
+    while (S.trQ.length > 5) S.trQ.shift();   /* 밀리면 오래된 문장부터 버린다(자막은 최신이 중요) */
+    pumpTranslate();
+  }
+
+  function pumpTranslate(){
+    if (S.trBusy || !S.want) return;
+    var it = S.trQ.shift();
+    if (!it) return;
+    S.trBusy = true;
+    var tok = S.token, acc = "";
+    setTurn("translate");
+    translateStream(it, tok, function(piece){
+      if (tok !== S.token || !S.want) return;
+      acc += piece;
+      appendOut(piece);
+    }, function(err){
+      S.trBusy = false;
+      if (tok !== S.token || !S.want) return;
+      if (err){
+        if (err.kind === "quota" || err.kind === "model"){
+          subFailTo(err.kind === "quota"
+            ? "번역 글자 한도에 걸려, 음성은 끈 채 통역 모델로 이어 갈게요."
+            : "글자 번역 모델을 쓸 수 없어, 음성은 끈 채 통역 모델로 이어 갈게요.");
+          return;
+        }
+        notice("번역 글이 잖간 안 왔어요. 다음 문장부터 다시 해 볼게요.");
+      } else if (acc){
+        S.trHist.push({ q: it.q, a: acc });
+        while (S.trHist.length > 4) S.trHist.shift();
+        pushHist({ q: it.q, a: acc, tag: modeTag(), at: Date.now() });
+      }
+      if (S.trQ.length) pumpTranslate();
+    });
+  }
+
+  /* 텍스트 모델 스트리밍 번역 (SSE). 조각이 오는 대로 바로 전광판에 넘긴다. */
+  function translateStream(it, tok, onPiece, done){
+    var body = JSON.stringify({
+      systemInstruction: { parts: [{ text: subInstruction(it.code) }] },
+      contents: subContents(it.q)
+    });
+    var opt = {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": S.key },
+      body: body
+    };
+    var ctl = null, tid = null;
+    if (typeof AbortController !== "undefined"){
+      try { ctl = new AbortController(); opt.signal = ctl.signal; } catch(e){ ctl = null; }
+      if (ctl) tid = setTimeout(function(){ try { ctl.abort(); } catch(e){} }, 12000);
+    }
+    var url = TX_BASE + M_TX + ":streamGenerateContent?alt=sse";
+    function finish(err){
+      if (tid) clearTimeout(tid);
+      tid = null;
+      if (err && !err.kind) err = { kind: "net" };
+      done(err || null);
+    }
+    fetch(url, opt).then(function(r){
+      if (!r || !r.ok){
+        var st = (r && r.status) || 0;
+        var kind = (st === 429 || st === 403) ? "quota" : (st >= 400 && st < 500 ? "model" : "net");
+        var readErr = (r && r.text) ? r.text().then(function(t){ return t; }, function(){ return ""; })
+                                    : Promise.resolve("");
+        return readErr.then(function(){ throw { kind: kind, status: st }; });
+      }
+      if (r.body && r.body.getReader && typeof TextDecoder !== "undefined"){
+        var reader = r.body.getReader();
+        var dec = new TextDecoder();
+        var buf = "";
+        function step(){
+          return reader.read().then(function(res){
+            if (tok !== S.token) return null;
+            if (res && !res.done && res.value){
+              buf += dec.decode(res.value, { stream: true });
+              var k;
+              while ((k = buf.indexOf("\n")) >= 0){
+                sseLine(buf.slice(0, k), onPiece);
+                buf = buf.slice(k + 1);
+              }
+              return step();
+            }
+            if (buf) sseLine(buf, onPiece);
+            return null;
+          });
+        }
+        return step();
+      }
+      if (!r.text) return null;
+      return r.text().then(function(txt){ sseText(txt, onPiece); });
+    }).then(function(){ finish(null); }, function(err){ finish(err || { kind: "net" }); });
+  }
+
+  function sseLine(line, onPiece){
+    var s = String(line || "").replace(/\r$/, "");
+    if (s.indexOf("data:") !== 0) return;
+    var d = s.slice(5).trim();
+    if (!d || d === "[DONE]") return;
+    var o;
+    try { o = JSON.parse(d); } catch(e){ return; }
+    var cand = (o && o.candidates) || [], i, j, parts;
+    for (i = 0; i < cand.length; i++){
+      parts = (cand[i] && cand[i].content && cand[i].content.parts) || [];
+      for (j = 0; j < parts.length; j++){
+        if (parts[j] && typeof parts[j].text === "string" && parts[j].text) onPiece(parts[j].text);
+      }
+    }
+  }
+
+  function sseText(txt, onPiece){
+    var lines = String(txt || "").split("\n"), i;
+    for (i = 0; i < lines.length; i++) sseLine(lines[i], onPiece);
+  }
+
+  /* 키·한도 문제인지(이때는 모델을 바꾼다고 풀리지 않는다) */
+  function hardKeyError(msg){
+    return /API key not valid|API_KEY_INVALID|invalid api key|api key expired|API key not found|RESOURCE_EXHAUSTED|quota|exceeded/i.test(String(msg || ""));
+  }
+
+  /* 글자 전용 경로가 안 되면 음성은 끈 채(재생 잠금 유지) 기존 통역 모델로 이어 간다. */
+  function subFailTo(msg){
+    if (S.subFail || !S.want) return;
+    S.subFail = true;
+    S.pipe = "mute";
+    S.trQ = []; S.trBusy = false;
+    notice(msg, true);
+    setState("busy", "다시 잇는 중");
+    renderDiag();
+    openSession(S.token);
+  }
+
   function openSession(tok){
     clearTimeout(S.reconnectT);
     S.reconnectT = null;
@@ -1808,6 +2121,11 @@
         notice("서버가 VAD 설정을 받지 않아 기본값으로 다시 이어요.", true);
         setState("busy", "다시 잇는 중");
         reconnectSoon(300);
+        return;
+      }
+      /* 자막 전용의 글자 모델이 이 서버에서 안 열리면 음성은 끈 채로 기존 경로로 이어 간다. */
+      if (!wasLive && textPipe() && !S.subFail && code !== 4401 && code !== 4403 && !hardKeyError(reason)){
+        subFailTo("글자 전용 연결이 안 열려, 음성은 끈 채로 이어 갈게요.");
         return;
       }
       var fatal = closeLooksFatal(code, reason);
@@ -1917,13 +2235,17 @@
     S.wsOpenedAt = 0; S.liveAt = 0; S.lastFrameAt = 0; S.lastLoudAt = 0; S.lastSendAt = 0;
     S.measRate = 0; S.effRate = 0; S.mRateT = 0; S.mRateN = 0;
     S.cpsT = 0; S.cpsN = 0; S.cps = 0; S.rebuildMic = null; S.autoSwitched = false;
+    S.pipe = subtitleOn() ? "text" : "voice";
+    S.sessSub = subtitleOn();
+    S.subFail = false; S.trQ = []; S.trBusy = false; S.trHist = []; S.gotInText = false;
+    S.lastInT = ""; S.lastInAt = 0;
     renderMeter(); showHint(""); renderDiag();
     setHeard("");
     setOut("");
     showSpeak("");
     updateToggle();
     setState("busy", "켜는 중");
-    initOut();
+    if (audioPlays()) initOut();
     requestWake();
     S.diagT = setInterval(diagTick, 700);
 
@@ -1975,6 +2297,7 @@
     var was = S.want;
     S.want = false;
     S.token++;
+    S.trQ = []; S.trBusy = false; S.subFail = false;
     clearTimers();
     closeWs(1000);
     stopPlayback();
@@ -2211,6 +2534,7 @@
   readStored();
   renderKey();
   renderMode();
+  renderSub();
   renderHist();
   updateToggle();
   setState("off", "멈춤");
