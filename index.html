@@ -127,6 +127,7 @@
   .lang i{font-style:normal;font-size:10.5px;color:var(--dim);white-space:nowrap}
   .lang[aria-pressed="true"]{
     border-color:var(--amber);color:var(--amber);
+    background:var(--panel);
     background:color-mix(in srgb,var(--amber-fill) 14%,var(--panel));
     box-shadow:0 0 0 1px var(--glow);
   }
@@ -277,6 +278,7 @@
   .bar{
     position:fixed;left:0;right:0;bottom:0;z-index:6;
     padding:10px 16px calc(10px + env(safe-area-inset-bottom));
+    background:var(--bg);
     background:color-mix(in srgb,var(--bg) 86%,transparent);
     -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
     border-top:1px solid var(--line);
@@ -316,6 +318,7 @@
 </style>
 </head>
 <body>
+<noscript><p style="margin:14px 16px;font-size:14px;line-height:1.6">이 통역 페이지는 자바스크립트가 필요합니다. 크롬에서 열어 주세요.</p></noscript>
 <div class="app">
 
   <header class="hd">
@@ -410,7 +413,7 @@
   function $(id){ return document.getElementById(id); }
 
   var S = { them:"en", foreign:"en", running:false, auto:true };
-  var rec = null, restartT = null, fails = 0, wake = null, noticeT = null;
+  var rec = null, restartT = null, fails = 0, wake = null, noticeT = null, startToken = 0;
 
   var outEl = $("out"), heardEl = $("heard"), srcEl = $("src"), pairEl = $("pairLabel");
   var stateEl = $("state"), stateText = $("stateText");
@@ -610,12 +613,12 @@
     translateAll(job.text, job.from, job.to).then(function(res){
       showResult(res, job.text, job.from, job.to);
       pushHist({ q:job.text, a:res, from:job.from, to:job.to, at:Date.now() });
-      if (S.running) setState("live", "듣는 중");
+      if (S.running) setState("live", "듣는 중"); else setState("off", "멈춤");
     }).catch(function(err){
       notice(err && err.kind === "quota"
         ? "오늘 번역 한도를 넘었어요"
         : "번역이 잠깐 안 됐어요.");
-      if (S.running) setState("live", "듣는 중");
+      if (S.running) setState("live", "듣는 중"); else setState("off", "멈춤");
     }).then(function(){
       pumping = false;
       setBusy(false, false);
@@ -840,8 +843,9 @@
       return;
     }
     notice("");
+    var tok = ++startToken;
     withMic(function(ok){
-      if (!ok || S.running) return;
+      if (!ok || tok !== startToken || S.running) return;
       S.running = true;
       fails = 0;
       updateToggle();
@@ -858,6 +862,7 @@
 
   function stopAll(){
     S.running = false;
+    startToken++;
     clearTimeout(restartT);
     try { if (rec) rec.abort(); } catch(e){}
     setState("off", "멈춤");
