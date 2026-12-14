@@ -239,13 +239,21 @@
   }
 
   .heard{
-    min-height:3.1em;display:flex;align-items:flex-start;
+    min-height:3.1em;display:block;max-height:30vh;overflow-y:auto;overscroll-behavior:contain;
     font-size:clamp(20px,5.9vw,27px);font-weight:600;line-height:1.35;
     letter-spacing:-.01em;color:var(--dim);
     padding:8px 0 6px;word-break:keep-all;overflow-wrap:anywhere;
   }
   .heard.live{color:var(--ink-2)}
   .heard .ph{font-size:13px;font-weight:400;line-height:1.55;color:var(--dim);letter-spacing:0}
+  /* 듣는 중인 문장: 흐린 이태릭, 확정되면 .fin 의 진한 색으로 굳는다 */
+  .heard .fin{color:var(--ink-2)}
+  .heard .mid{color:var(--dim);font-style:italic;font-weight:500}
+  .heard .caret{
+    display:inline-block;width:.42em;height:1.02em;margin-left:.16em;vertical-align:-.14em;
+    background:var(--amber);border-radius:2px;animation:blink 1s steps(2,start) infinite;
+  }
+  @keyframes blink{0%,49%{opacity:.85}50%,100%{opacity:.12}}
 
   .tear{position:relative;height:18px}
   .tear::before{content:"";position:absolute;left:0;right:0;top:50%;border-top:1.5px dashed var(--line-2)}
@@ -429,7 +437,7 @@
   <header class="hd">
     <div class="hdline">
       <span class="tag">Travel Interpreter · Live</span>
-      <span class="tag dim">KR · v4 진단</span>
+      <span class="tag dim">KR · v5 실시간</span>
     </div>
     <div class="hrow">
       <div>
@@ -531,6 +539,7 @@
           <span id="dRecv">받은 소리 0B</span>
           <span id="dCtx">마이크 —</span>
           <span id="dRs">리샘플 —</span>
+          <span id="dFlow">턴 대기 · 부분자막 — · VAD 350ms</span>
         </div>
         <p class="dhint" id="diagHint" hidden></p>
         <button class="dmic2" id="micMode" type="button" aria-pressed="false">스피커 소리도 받기: 꺼짐</button>
@@ -612,6 +621,9 @@
     raw:[], head:0, nextStart:0, srcs:[], micOn:false,
     videoT:0, canvas:null, camCtx2d:null,
     seg:{inp:"", out:""}, interim:"", turnClosed:false, last:{text:"", lang:"ko"}, lastError:"",
+    part:"", inmid:"", partSeen:false, turn:"idle",
+    endSent:false, speechMs:0, silenceMs:0, endSignals:0,
+    vadOff:false, vadTried:false, vadDenied:false, vadMs:350,
     reconnectT:null, watchT:null, wake:null, noticeT:null, keyPanelOpen:false,
     micPath:"", micState:"", micRaw:false, workletT:null, openT:null, diagT:null,
     sessText:"멈춤", msgType:"", diagOpen:true, hint:"",
@@ -634,7 +646,7 @@
   var histEl = $("hist"), histEmpty = $("histEmpty"), histCount = $("histCount");
   var micBar = $("micBar"), micVal = $("micVal"), diagBody = $("diagBody"), diagToggle = $("diagToggle");
   var dSent = $("dSent"), dPath = $("dPath"), dSess = $("dSess"), dMsg = $("dMsg"), dRecv = $("dRecv"), dCtxEl = $("dCtx");
-  var dCps = $("dCps"), dRs = $("dRs");
+  var dCps = $("dCps"), dRs = $("dRs"), dFlow = $("dFlow");
   var diagHint = $("diagHint"), micModeEl = $("micMode");
 
   var canSpeak = (typeof window.speechSynthesis !== "undefined") &&
@@ -655,7 +667,9 @@
 
   /* ── 상태 · 안내 ──────────────────────── */
   function setState(kind, text){
-    stateEl.className = "state" + (kind ? " " + kind : "");
+    var cls = "state" + (kind ? " " + kind : "");
+    if (stateEl.className === cls && stateText.textContent === text) return;
+    stateEl.className = cls;
     stateText.textContent = text;
   }
 
@@ -718,6 +732,7 @@
     if (micVal) micVal.textContent = p + "%";
   }
   function renderDiag(){
+    if (updateFlow) updateFlow();
     if (!dSent) return;
     dSent.textContent = "보낸 소리 " + fmtSec(S.sentSec) + "초";
     if (dCps) dCps.textContent = "보내기 " + (S.cps || 0) + "청크/초";
@@ -734,6 +749,32 @@
     diagHint.hidden = !S.hint;
     if (S.hint) diagHint.textContent = S.hint;
   }
+
+  /* ── 턴 상태 · VAD 한 칸 ───────────────── */
+  function turnName(){
+    if (S.turn === "listen") return "듣는 중";
+    if (S.turn === "heard") return "문장 잡힘";
+    if (S.turn === "translate") return "번역 중";
+    if (S.turn === "end") return "턴 끝";
+    return "대기";
+  }
+  function updateFlow(){
+    if (!dFlow) return;
+    var part = S.inmid ? "부분자막 O" : (S.partSeen ? "부분자막 없음" : "부분자막 —");
+    var vad = S.vadOff ? "VAD 기본값" : ("VAD " + (S.vadMs || 350) + "ms");
+    dFlow.textContent = "턴 " + turnName() + " · " + part + " · " + vad +
+      (S.endSignals ? " · 끊기신호 " + S.endSignals + "번" : "");
+  }
+  function setTurn(t){
+    S.turn = t || "idle";
+    updateFlow();
+    if (S.want && S.wsOk){
+      var lab = S.turn === "listen" ? "듣는 중"
+              : (S.turn === "translate" ? "통역 중" : liveLabel());
+      setState("live", lab);
+    }
+  }
+
   function diagTick(){
     if (!S.want) return;
     var t = Date.now(), h = "";
@@ -819,18 +860,54 @@
     return "상대 말로 · 한국어로 바로 통역합니다";
   }
 
-  function setHeard(text){
-    heardEl.innerHTML = "";
-    if (!text){
-      var s = document.createElement("span");
-      s.className = "ph";
-      s.textContent = S.want ? "듣고 있어요…" : emptyHeard();
-      heardEl.appendChild(s);
+  var hFin = null, hMid = null, hCaret = null;
+
+  function heardPh(){
+    return S.want ? "듣고 있어요…" : emptyHeard();
+  }
+
+  /* 확정 문장은 진한 색, 아직 듣는 중인 부분 자막은 흐린 이태릭 + 깜박이는 커서로
+     턴이 끝나기 전에 글자가 흘러가게 그린다. */
+  function paintHeard(){
+    if (!heardEl) return;
+    var inp = S.seg.inp || "", mid = S.inmid || "";
+    if (!inp && !mid){
       heardEl.className = "heard";
+      if (!hFin || heardEl.children.length !== 1){
+        heardEl.innerHTML = "";
+        var s = document.createElement("span");
+        s.className = "ph";
+        s.textContent = heardPh();
+        heardEl.appendChild(s);
+        hFin = null; hMid = null; hCaret = null;
+        return;
+      }
+      heardEl.children[0].textContent = heardPh();
       return;
     }
-    heardEl.textContent = text;
-    heardEl.className = "heard live";
+    if (!hFin || !hMid || !hCaret || heardEl.children.length !== 3){
+      heardEl.innerHTML = "";
+      hFin = document.createElement("span");
+      hFin.className = "fin";
+      hMid = document.createElement("span");
+      hMid.className = "mid";
+      hCaret = document.createElement("span");
+      hCaret.className = "caret";
+      hCaret.setAttribute("aria-hidden", "true");
+      heardEl.appendChild(hFin);
+      heardEl.appendChild(hMid);
+      heardEl.appendChild(hCaret);
+    }
+    heardEl.className = "heard live" + (mid ? " mid" : "");
+    hFin.textContent = inp;
+    hMid.textContent = mid ? (inp ? " " : "") + mid : "";
+    hCaret.hidden = !mid;
+    try { heardEl.scrollTop = heardEl.scrollHeight || 0; } catch(e){}
+  }
+
+  function setHeard(text){
+    S.seg.inp = String(text || "");
+    paintHeard();
   }
 
   function sizeClass(text){
@@ -848,9 +925,11 @@
     return cls;
   }
 
+  var outShown = "";
   function setOut(text){
-    outEl.innerHTML = "";
     if (!text){
+      outShown = "";
+      outEl.innerHTML = "";
       var s = document.createElement("span");
       s.className = "ph";
       s.textContent = emptyOut();
@@ -858,9 +937,32 @@
       outEl.appendChild(s);
       return;
     }
+    if (outShown === text) return;
+    outShown = text;
     outEl.className = sizeClass(text);
     outEl.textContent = text;
     try { outEl.scrollTop = outEl.scrollHeight || 0; } catch(e){}
+  }
+
+  /* 계속 이어지는 말에서 전광판 글씨가 너무 작아지지 않게 마지막 몇 문장만 보여 준다.
+     기록에는 전문을 남긴다. */
+  function tailText(t, max){
+    t = String(t || "");
+    if (t.length <= max) return t;
+    var from = t.length - max, cut = -1, i, p;
+    var marks = [". ", "? ", "! ", "다. ", "요. ", "。", "！", "？", "\n"];
+    for (i = 0; i < marks.length; i++){
+      p = t.lastIndexOf(marks[i], t.length - 1);
+      if (p >= from && p > cut) cut = p + 1;
+    }
+    if (cut < 0) cut = from;
+    var out = t.slice(cut).replace(/^[\s.,!?]+/, "");
+    if (!out) out = t.slice(from);
+    return out.replace(/\s+$/, "");
+  }
+
+  function showOut(){
+    setOut(tailText(S.seg.out, 240));
   }
 
   function langFor(text){
@@ -1012,7 +1114,41 @@
     S.sentSec += 0.1;
     S.cpsN++;
     S.lastSendAt = Date.now();
+    trackActivity(pcm);
     if (S.sentChunks < 4 || S.sentChunks % 5 === 0) renderDiag();
+  }
+
+  /* ── 하이브리드 VAD ──────────────────────
+     서버 자동 VAD 는 그대로 두고, 폰 쪽에서 말이 끊긴 것을 더 빨리 알아채
+     audioStreamEnd 를 보내면 서버가 기다리지 않고 바로 그 턴을 마감한다.
+     (공식 문서의 Hybrid VAD 방식 — 서버 VAD 는 안전망으로 남는다) */
+  var VAD_MID_SILENCE = 320;     // ms — 말 사이 이만큼 조용하면 끊긴 것으로 본다
+  var VAD_MIN_SPEECH = 200;      // ms — 이보다 짧은 소리(기침·탭음)는 무시
+
+  function trackActivity(pcm){
+    if (!S.want || !S.wsOk) return;
+    if (S.mode === "camera") return;
+    var i, v, p = 0;
+    for (i = 0; i < pcm.length; i += 4){ v = pcm[i]; if (v < 0) v = -v; if (v > p) p = v; }
+    var loud = (p / 32768) > (S.micRaw ? 0.03 : 0.018);
+    if (loud){
+      if (S.endSent){ S.endSent = false; S.speechMs = 100; S.silenceMs = 0; return; }
+      S.speechMs += 100;
+      S.silenceMs = 0;
+      if (S.turn !== "listen" && S.turn !== "translate") setTurn("listen");
+      return;
+    }
+    if (S.speechMs <= 0) return;
+    S.silenceMs += 100;
+    if (S.endSent) return;
+    if (S.silenceMs >= VAD_MID_SILENCE && S.speechMs >= VAD_MIN_SPEECH){
+      if (send({ realtimeInput: { audioStreamEnd: true } })){
+        S.endSent = true;
+        S.endSignals++;
+        S.turn = "end";
+        updateFlow();
+      }
+    }
   }
 
   function feedAudio(frame){
@@ -1233,7 +1369,8 @@
     try { src = S.outCtx.createBufferSource(); } catch(e){ return; }
     try { src.buffer = buf; src.connect(S.outCtx.destination); } catch(e){ return; }
     var now = S.outCtx.currentTime || 0;
-    var t = Math.max(now + 0.06, S.nextStart || 0);
+    /* 첫 조각은 35ms 만 미루고 바로 내보내고, 뒤따르는 조각은 큐에 이어 붙인다. */
+    var t = Math.max(now + 0.035, S.nextStart || 0);
     try { src.start(t); } catch(e){ return; }
     S.nextStart = t + buf.duration;
     S.srcs.push(src);
@@ -1302,9 +1439,34 @@
     "If they point the camera at a menu, sign, product, or place, read it out and explain what it is, what it " +
     "costs, and what they should know. Do not describe the image unless asked. Never add greetings or filler.";
 
+  /* 자동 VAD 기본 무음 대기는 약 800ms — 말이 끊기지 않고 이어지는 입력(유튜브·연설)에서
+     턴이 빨리 끊기도록 줄이고, 첫음이 잘리지 않게 prefixPadding 을 준다. */
+  function vadConfig(){
+    return {
+      automaticActivityDetection: {
+        disabled: false,
+        startOfSpeechSensitivity: "START_SENSITIVITY_HIGH",
+        endOfSpeechSensitivity: "END_SENSITIVITY_HIGH",
+        prefixPaddingMs: 240,
+        silenceDurationMs: S.vadMs || 350
+      }
+    };
+  }
+
+  function vadActive(){
+    return (S.mode === "listen" || S.mode === "talk") && !S.vadOff;
+  }
+
+  /* 서버가 VAD 필드만 문제삼았는지 가려낸다(API 키·한도 오류와 섞이지 않게). */
+  function vadRejected(msg){
+    var t = String(msg || "");
+    if (!/realtime|activity|silence|padding|sensitivity/i.test(t)) return false;
+    return /realtimeInputConfig|automaticActivityDetection|silenceDurationMs|prefixPaddingMs|startOfSpeechSensitivity|endOfSpeechSensitivity|Unknown name/i.test(t);
+  }
+
   function buildSetup(){
     if (S.mode === "listen"){
-      return { setup: {
+      var st = {
         model: M_TRANSLATE,
         inputAudioTranscription: {},
         outputAudioTranscription: {},
@@ -1312,9 +1474,11 @@
           responseModalities: ["AUDIO"],
           translationConfig: { targetLanguageCode: "ko", echoTargetLanguage: false }
         }
-      } };
+      };
+      if (vadActive()) st.realtimeInputConfig = vadConfig();
+      return { setup: st };
     }
-    return { setup: {
+    var s2 = {
       model: M_LIVE,
       inputAudioTranscription: {},
       outputAudioTranscription: {},
@@ -1322,7 +1486,9 @@
       systemInstruction: {
         parts: [{ text: S.mode === "camera" ? CAMERA_INSTRUCTION : talkInstruction() }]
       }
-    } };
+    };
+    if (vadActive()) s2.realtimeInputConfig = vadConfig();
+    return { setup: s2 };
   }
 
   /* ── WebSocket ────────────────────────── */
@@ -1425,6 +1591,17 @@
       S.lastError = em;
       S.sessText = "오류";
       renderDiag();
+      /* translate 모델이 VAD 필드를 거부하면 한 번만 빼고 다시 이어 본다. */
+      if (!S.wsOk && !S.vadTried && vadActive() && vadRejected(em)){
+        S.vadTried = true;
+        S.vadOff = true;
+        S.vadDenied = true;
+        S.sessText = "VAD 빼고 재시도";
+        renderDiag();
+        notice("서버가 VAD 설정을 받지 않아 기본값으로 다시 이어요.", true);
+        reconnectSoon(250);
+        return;
+      }
       var et = fatalText(em);
       if (!S.wsOk || isFatalReason(em)) stop(et);
       else notice(et, true);
@@ -1453,11 +1630,12 @@
     var sc = msg.serverContent;
     if (!sc) return;
 
-    var parts = (sc.modelTurn && sc.modelTurn.parts) || [], i;
+    var parts = (sc.modelTurn && sc.modelTurn.parts) || [], i, hadAudio = false;
     for (i = 0; i < parts.length; i++){
       var p = parts[i];
-      if (p && p.inlineData && p.inlineData.data) playPcm(p.inlineData.data);
+      if (p && p.inlineData && p.inlineData.data){ playPcm(p.inlineData.data); hadAudio = true; }
     }
+    if (hadAudio) setTurn("translate");
 
     if (sc.interrupted) stopPlayback();
 
@@ -1469,34 +1647,76 @@
     renderDiag();
   }
 
+  /* 서버가 조각으로 보내는지 전체 문장으로 보내는지 확실하지 않아 둘 다 받아 준다. */
+  function joinPiece(a, b){
+    if (!a) return b;
+    if (!b) return a;
+    if (/\s$/.test(a) || /^\s/.test(b)) return a + b;
+    var cjk = /[\u3000-\u30ff\u3400-\u9fff\uac00-\ud7af]/;
+    if (cjk.test(a.slice(-1)) || cjk.test(b.charAt(0))) return a + b;
+    return a + " " + b;
+  }
+
+  function mergeText(prev, piece){
+    prev = String(prev || "");
+    piece = String(piece || "");
+    if (!piece) return prev;
+    if (!prev) return piece;
+    if (piece === prev) return prev;
+    if (piece.indexOf(prev) === 0) return piece;                       /* 누적형 */
+    if (prev.length >= piece.length && prev.slice(-piece.length) === piece) return prev; /* 중복 */
+    return joinPiece(prev, piece);                                     /* 조각형 */
+  }
+
   function newTurnIfClosed(){
     if (!S.turnClosed) return;
     S.turnClosed = false;
     S.seg = { inp:"", out:"" };
     S.interim = "";
+    S.part = "";
+    S.inmid = "";
     setOut("");
+    paintHeard();
   }
 
   function pushTrans(which, text){
     if (!text) return;
     newTurnIfClosed();
     if (which === "in"){
+      S.seg.inp = mergeText(S.seg.inp, text);
       S.interim = "";
-      S.seg.inp += text;
-      setHeard(S.seg.inp);
+      S.part = "";
+      S.inmid = "";
+      paintHeard();
+      setTurn("heard");
     } else {
-      S.seg.out += text;
+      S.seg.out = mergeText(S.seg.out, text);
       S.gotOutText = true;
-      setOut(S.seg.out);
+      showOut();
       showSpeak(S.seg.out);
+      setTurn("translate");
     }
   }
 
+  /* partial transcript: 첫 글자가 나오는 순간부터 전광판에 살아 있게 갱신한다. */
   function showInterim(text){
-    if (!text) return;
+    var t = String(text || "");
+    if (!t) return;
     newTurnIfClosed();
-    S.interim = text;
-    setHeard((S.seg.inp + " " + S.interim).replace(/^\s+/, ""));
+    var prev = S.part;
+    if (prev && t === prev){
+      /* 같은 내용 */
+    } else if (prev && t.indexOf(prev) === 0){
+      S.inmid = t;                                  /* 누적형: 전체 문장이 온다 */
+    } else if (prev && prev.indexOf(t) === 0){
+      /* 늦게 도착한 짧은 조각 — 무시 */
+    } else {
+      S.inmid = joinPiece(S.inmid, t);              /* 조각형: 이어 붙인다 */
+    }
+    S.part = t;
+    S.partSeen = true;
+    paintHeard();
+    setTurn("listen");
   }
 
   function endTurn(){
@@ -1504,7 +1724,14 @@
       pushHist({ q: S.seg.inp, a: S.seg.out, tag: modeTag(), at: Date.now() });
     }
     S.interim = "";
+    S.part = "";
+    S.inmid = "";
     S.turnClosed = true;
+    S.endSent = false;
+    S.speechMs = 0;
+    S.silenceMs = 0;
+    paintHeard();
+    setTurn("end");
     if (S.want) setState("live", liveLabel());
   }
 
@@ -1526,6 +1753,7 @@
     }
     S.ws = ws;
     S.wsOpenedAt = Date.now();
+    S.endSent = false; S.speechMs = 0; S.silenceMs = 0;
     S.sessText = S.attempt ? "다시 잇는 중" : "연결 중";
     renderDiag();
     try { ws.binaryType = "arraybuffer"; } catch(e){}
@@ -1569,6 +1797,19 @@
       var reason = (ev && ev.reason) || "";
       S.sessText = "끊김" + (code ? " " + code : "");
       renderDiag();
+      /* 1007 = 잘못된 설정 → VAD 필드가 원인이면 한 번은 빼고 시도한다. */
+      if (code === 1007 && !S.vadTried && vadActive() &&
+          (vadRejected(reason) || !String(reason || "").trim())){
+        S.vadTried = true;
+        S.vadOff = true;
+        S.vadDenied = true;
+        S.sessText = "VAD 빼고 재시도";
+        renderDiag();
+        notice("서버가 VAD 설정을 받지 않아 기본값으로 다시 이어요.", true);
+        setState("busy", "다시 잇는 중");
+        reconnectSoon(300);
+        return;
+      }
       var fatal = closeLooksFatal(code, reason);
       if (fatal){
         stop(fatalText(reason || (code === 4401 || code === 4403 ? "키" : "")));
@@ -1665,6 +1906,9 @@
     S.lastError = "";
     S.seg = { inp:"", out:"" };
     S.interim = "";
+    S.part = ""; S.inmid = ""; S.partSeen = false; S.turn = "idle";
+    S.endSent = false; S.speechMs = 0; S.silenceMs = 0; S.endSignals = 0;
+    S.vadOff = false; S.vadTried = false; S.vadDenied = false;
     S.turnClosed = false;
     S.lastMsg = Date.now();
     S.sentChunks = 0; S.sentSec = 0; S.recvBytes = 0;
@@ -1745,6 +1989,8 @@
     setState("off", "멈춤");
     S.sessText = "멈춤";
     S.level = 0; S.peakSm = 0; S.micState = "";
+    S.endSent = false; S.speechMs = 0; S.silenceMs = 0; S.turn = "idle";
+    S.part = ""; S.inmid = "";
     renderMeter();
     showHint("");
     renderDiag();
