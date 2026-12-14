@@ -189,6 +189,7 @@
   }
   .out.s1{font-size:clamp(26px,7.4vw,44px)}
   .out.s2{font-size:clamp(21px,6vw,34px);font-weight:700}
+  .out.cjk{word-break:normal;line-break:strict;overflow-wrap:break-word;letter-spacing:0}
   .out .ph{
     font-size:13px;font-weight:400;line-height:1.55;color:var(--dim);
     letter-spacing:0;word-break:keep-all;
@@ -505,8 +506,23 @@
     heardEl.className = "heard live";
   }
 
+  function outClass(text, to){
+    var t = String(text || "");
+    var cjk = (to === "ja" || to === "zh-CN");
+    var cls = "out";
+    if (cjk){
+      cls += " cjk";
+      if (t.length > 34) cls += " s2";
+      else if (t.length > 20) cls += " s1";
+    } else {
+      if (t.length > 64) cls += " s2";
+      else if (t.length > 30) cls += " s1";
+    }
+    return cls;
+  }
+
   function showResult(text, src, from, to){
-    outEl.className = "out" + (text.length > 64 ? " s2" : (text.length > 30 ? " s1" : ""));
+    outEl.className = outClass(text, to);
     outEl.textContent = text;
     void outEl.offsetWidth;
     outEl.className += " in";
@@ -714,7 +730,7 @@
         b.appendChild(rq);
         b.appendChild(ra);
         b.addEventListener("click", function(){
-          outEl.className = "out" + ((it.a || "").length > 64 ? " s2" : ((it.a || "").length > 30 ? " s1" : ""));
+          outEl.className = outClass(it.a, it.to);
           outEl.textContent = it.a || "";
           srcEl.textContent = it.q ? "“" + it.q + "”" : "";
           last.text = it.a || "";
