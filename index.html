@@ -1289,7 +1289,7 @@
       hintEl.textContent = "말하는 언어를 알아서 가려요";
       barHint.textContent = "시작하고 서로 번갈아 말해 보세요";
     } else {
-      hintEl.textContent = "화면을 두드리면 그곳에 초점";
+      hintEl.textContent = "화면을 두드리면 그 자리를 확대";
       barHint.textContent = "카메라를 비추고 한국어로 물어보세요";
     }
     if (!S.want){ setHeard(""); setOut(""); }
@@ -1886,7 +1886,7 @@
     }
     if (!S.camZoomWarned){
       S.camZoomWarned = true;
-      if (camFocusState() === "ok") notice("두드린 곳을 확대해 보내요. 다시 두드리면 더 크게(화면의 55% → 40%) 보입니다.");
+      if (camFocusState() === "ok") notice("두드린 곳을 확대해 보내요. 다시 두드리면 더 크게 보입니다.");
       else if (camFocusState() === "refused") notice("이 폰은 초점 요청을 거부했어요. 두드린 곳을 확대해 보냅니다 — 다시 두드리면 더 크게.");
       else notice("이 폰은 터치 초점을 지원하지 않아요. 두드린 곳을 확대해 보냅니다 — 다시 두드리면 더 크게.");
     }
