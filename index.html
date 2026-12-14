@@ -1618,7 +1618,9 @@
     "You are a friendly travel assistant for a Korean traveler. You see the live camera view from their phone " +
     "and hear them speak in Korean. Answer in Korean, briefly and clearly, in one to three short sentences. " +
     "If they point the camera at a menu, sign, product, or place, read it out and explain what it is, what it " +
-    "costs, and what they should know. Do not describe the image unless asked. Never add greetings or filler.";
+    "costs, and what they should know. Do not describe the image unless asked. Never add greetings or filler. " +
+    "Your own voice can also come back through their phone speaker: if the audio you hear is your own " +
+    "previous answer, ignore it and stay silent. Never repeat an answer you already gave.";
 
   /* 자동 VAD 기본 무음 대기는 약 800ms — 말이 끊기지 않고 이어지는 입력(유튜브·연설)에서
      턴이 빨리 끊기도록 줄이고, 첫음이 잘리지 않게 prefixPadding 을 준다. */
@@ -2630,9 +2632,16 @@
     S.diagT = setInterval(diagTick, 700);
 
     var tok = S.token;
+    /* 카메라 AI 는 폰을 든 채 스피커로 답을 들으며 묻는 화면이라, "스피커 소리도 받기"
+       (에코·잡음 필터 끔)를 그대로 따르면 모델이 자기 목소리를 다시 듣고 같은 말을 되풀이한다.
+       카메라 모드만은 항상 에코·잡음 필터를 켠다(말로 묻는 대화라 스피커 소리를 받을 일이 없다). */
+    var camMode = S.mode === "camera";
     var micAudio = { channelCount: 1, autoGainControl: true };
-    micAudio.echoCancellation = !S.micRaw;
-    micAudio.noiseSuppression = !S.micRaw;
+    micAudio.echoCancellation = camMode ? true : !S.micRaw;
+    micAudio.noiseSuppression = camMode ? true : !S.micRaw;
+    if (camMode && S.micRaw){
+      showHint("카메라 AI 는 자기 목소리를 다시 듣지 않게 에코 필터를 켜고 들어요(스피커 소리도 받기는 듣기·대화에만).");
+    }
     var constraints = { audio: micAudio };
     if (S.mode === "camera"){
       constraints.video = { facingMode: { ideal: "environment" }, width: { ideal: 640 }, height: { ideal: 480 } };
