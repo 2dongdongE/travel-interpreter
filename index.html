@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>여행 통역</title>
-<meta name="description" content="말하면 바로 상대 언어로 크게 보여 주고 읽어 주는 여행용 통역.">
+<title>여행 통역 · 제미나이 라이브</title>
+<meta name="description" content="제미나이 라이브로 상대 말을 1~2초 만에 한국어로 통역하고, 카메라로 비춘 것을 두고 AI와 대화하는 여행용 페이지.">
 <meta name="theme-color" content="#101a2b" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#e9edf3" media="(prefers-color-scheme: light)">
 <meta name="color-scheme" content="dark light">
@@ -98,25 +98,89 @@
   }
   .sub{margin:3px 0 0;font-size:12px;color:var(--dim)}
 
-  .gate{
-    display:flex;align-items:center;gap:6px;padding:5px 6px;flex:0 0 auto;
-    border:1px solid var(--line);border-radius:10px;background:var(--panel);
-    box-shadow:var(--shadow);
+  .keybadge{
+    appearance:none;cursor:pointer;flex:0 0 auto;
+    display:inline-flex;align-items:center;gap:6px;
+    border:1px solid var(--line);border-radius:999px;background:var(--panel);
+    color:var(--dim);font-family:inherit;font-size:11.5px;font-weight:700;
+    padding:7px 11px;margin-bottom:2px;box-shadow:var(--shadow);
+    transition:background .16s,color .16s,border-color .16s;
   }
-  .g{display:flex;align-items:baseline;gap:4px;padding:0 4px}
-  .gl{font-size:11px;color:var(--dim)}
-  .g b{
-    font-family:'Barlow Condensed',Pretendard,sans-serif;font-size:18px;
-    letter-spacing:.08em;color:var(--amber);font-weight:600;
-  }
-  .swap{
-    appearance:none;border:1px solid var(--line-2);background:var(--panel-2);
-    color:var(--ink);width:32px;height:30px;border-radius:8px;font-size:15px;
-    display:grid;place-items:center;cursor:pointer;padding:0;line-height:1;
-  }
-  .swap:active{transform:scale(.94)}
+  .keybadge .kd{width:6px;height:6px;border-radius:50%;background:currentColor;display:block;flex:0 0 auto}
+  .keybadge.none{background:var(--amber-fill);color:var(--amber-ink);border-color:transparent;box-shadow:0 6px 16px var(--glow)}
+  .keybadge.ok{color:var(--mint);border-color:color-mix(in srgb,var(--mint) 45%,transparent)}
+  .keybadge:active{transform:scale(.97)}
 
-  .langs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:12px}
+  /* ── 모드 탭 ────────────────────────────── */
+  .modes{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:12px}
+  .mode{
+    appearance:none;cursor:pointer;padding:9px 4px 8px;border-radius:11px;
+    border:1px solid var(--line);background:var(--panel);color:var(--ink-2);
+    display:flex;flex-direction:column;align-items:center;gap:2px;font-family:inherit;
+    transition:border-color .16s,background .16s,color .16s,box-shadow .16s;
+  }
+  .mode b{font-size:13px;font-weight:700;letter-spacing:-.01em;white-space:nowrap}
+  .mode i{font-style:normal;font-size:10px;color:var(--dim);white-space:nowrap}
+  .mode[aria-selected="true"]{
+    border-color:var(--amber);color:var(--amber);
+    background:var(--panel);
+    background:color-mix(in srgb,var(--amber-fill) 14%,var(--panel));
+    box-shadow:0 0 0 1px var(--glow);
+  }
+  .mode[aria-selected="true"] i{color:var(--amber)}
+
+  /* ── 키 입력 ────────────────────────────── */
+  .keypanel{
+    margin-top:12px;border:1px solid var(--line);border-radius:14px;
+    background:var(--panel);box-shadow:var(--shadow);padding:12px 14px 13px;
+  }
+  .kp-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+  .kp-lab{font-size:12.5px;font-weight:700;color:var(--ink-2)}
+  .kp-lab span{font-weight:400;color:var(--dim);font-size:11px;margin-left:4px}
+  .kp-head button{
+    appearance:none;border:0;background:transparent;color:var(--dim);
+    font-family:inherit;font-size:12px;cursor:pointer;padding:4px 2px;
+  }
+  .keyrow{display:flex;gap:6px;margin-top:8px}
+  .keyrow input{
+    flex:1 1 auto;min-width:0;border:1px solid var(--line-2);border-radius:10px;
+    background:var(--panel-2);color:var(--ink);
+    font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:15px;
+    padding:11px;outline:none;
+  }
+  .keyrow input:focus{border-color:var(--amber)}
+  .keyrow input::placeholder{color:var(--dim);font-size:14px}
+  .keyrow button{
+    appearance:none;flex:0 0 auto;border:1px solid var(--line-2);border-radius:10px;
+    background:var(--panel-2);color:var(--ink-2);font-family:inherit;font-size:12.5px;
+    padding:0 12px;cursor:pointer;
+  }
+  .keyacts{display:flex;gap:6px;margin-top:8px}
+  .kp-save{
+    appearance:none;flex:1 1 auto;border:0;border-radius:10px;cursor:pointer;
+    background:var(--amber-fill);color:var(--amber-ink);
+    font-family:Jua,Pretendard,sans-serif;font-size:16px;padding:11px;
+  }
+  .kp-save:active{transform:translateY(1px)}
+  .kp-del{
+    appearance:none;flex:0 0 auto;border:1px solid var(--line);border-radius:10px;
+    background:transparent;color:var(--dim);font-family:inherit;font-size:12.5px;
+    padding:0 12px;cursor:pointer;
+  }
+  .keyhint{margin:9px 0 0;font-size:11.5px;line-height:1.5;color:var(--dim)}
+  .keyhint a{color:var(--amber);text-decoration:none;border-bottom:1px solid var(--amber)}
+
+  .cta{
+    display:flex;flex-direction:column;gap:2px;width:100%;margin-top:12px;cursor:pointer;
+    border:0;border-radius:14px;background:var(--amber-fill);color:var(--amber-ink);
+    box-shadow:0 8px 22px var(--glow);padding:13px 16px;text-align:left;font-family:inherit;
+  }
+  .cta b{font-family:Jua,Pretendard,sans-serif;font-size:18px;font-weight:400}
+  .cta span{font-size:11.5px;opacity:.8}
+  .cta:active{transform:translateY(1px)}
+
+  /* ── 언어 칩 (양방향 대화) ──────────────── */
+  .langs{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:10px}
   .lang{
     appearance:none;cursor:pointer;padding:8px 2px 7px;border-radius:10px;
     border:1px solid var(--line);background:var(--panel);color:var(--ink-2);
@@ -162,6 +226,18 @@
     letter-spacing:.13em;color:var(--dim);font-weight:600;
   }
 
+  .camwrap{
+    position:relative;margin:2px 0 10px;border-radius:12px;overflow:hidden;
+    background:#000;aspect-ratio:4/3;max-height:44vh;
+  }
+  .camwrap video{display:block;width:100%;height:100%;object-fit:cover;background:#000}
+  .camtag{
+    position:absolute;left:8px;top:8px;
+    font-family:'Barlow Condensed',Pretendard,sans-serif;font-size:10.5px;
+    letter-spacing:.14em;text-transform:uppercase;color:#fff;
+    background:rgba(0,0,0,.5);padding:3px 7px;border-radius:6px;
+  }
+
   .heard{
     min-height:3.1em;display:flex;align-items:flex-start;
     font-size:clamp(20px,5.9vw,27px);font-weight:600;line-height:1.35;
@@ -194,13 +270,7 @@
     font-size:13px;font-weight:400;line-height:1.55;color:var(--dim);
     letter-spacing:0;word-break:keep-all;
   }
-  .out.in{animation:rise .3s cubic-bezier(.2,.7,.3,1) both}
-  @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
 
-  .src{
-    display:block;min-height:17px;font-size:12.5px;color:var(--dim);line-height:1.4;
-    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
-  }
   .brow{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px;min-height:34px}
   .speak{
     appearance:none;cursor:pointer;border:1px solid var(--line-2);background:var(--panel-2);
@@ -209,13 +279,7 @@
   }
   .speak:active{transform:scale(.97)}
   .speak svg{width:15px;height:15px;stroke:var(--mint);fill:none;stroke-width:1.8;stroke-linecap:round}
-  .auto{
-    appearance:none;cursor:pointer;border:1px solid transparent;background:transparent;
-    color:var(--dim);border-radius:8px;padding:7px 9px;font-family:inherit;
-    font-size:11.5px;min-width:92px;text-align:right;margin-left:auto;
-  }
-  .auto[aria-pressed="true"]{color:var(--ink-2);border-color:var(--line)}
-  .auto:active{transform:scale(.97)}
+  .brow .hint{font-size:11.5px;color:var(--dim);margin-left:auto;text-align:right;line-height:1.4}
 
   .notice{
     display:flex;align-items:center;gap:8px;margin-top:10px;
@@ -259,6 +323,11 @@
   .gobtn:active{transform:translateY(1px)}
   .gobtn[disabled]{opacity:.55}
 
+  .help{padding:2px 2px 0;font-size:12px;line-height:1.6;color:var(--ink-2)}
+  .help ol{margin:0;padding-left:18px}
+  .help li{margin:4px 0}
+  .help b{color:var(--ink)}
+
   .hist{padding-bottom:4px}
   .row{
     display:block;width:100%;text-align:left;appearance:none;cursor:pointer;
@@ -300,7 +369,6 @@
     border:1.5px solid var(--line-2);box-shadow:none;
   }
   .main.on svg{stroke:var(--mint)}
-  .main.on .lbl{color:var(--ink)}
   .barhint{margin:7px 2px 0;font-size:11px;color:var(--dim);text-align:center;line-height:1.4}
 
   .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
@@ -324,33 +392,72 @@
 
   <header class="hd">
     <div class="hdline">
-      <span class="tag">Travel Interpreter</span>
-      <span class="tag dim">KR · v2</span>
+      <span class="tag">Travel Interpreter · Live</span>
+      <span class="tag dim">KR · v3</span>
     </div>
     <div class="hrow">
       <div>
         <h1>여행 통역</h1>
-        <p class="sub">말하면 바로, 상대 말로 크게</p>
+        <p class="sub">제미나이 라이브로 1~2초 만에</p>
       </div>
-      <div class="gate" aria-label="통역 방향">
-        <div class="g"><span class="gl">나</span><b id="mineCode">KO</b></div>
-        <button class="swap" id="swap" type="button" aria-label="방향 바꾸기">⇄</button>
-        <div class="g"><span class="gl">상대</span><b id="theirCode">EN</b></div>
-      </div>
+      <button class="keybadge none" id="keyBadge" type="button" aria-label="제미나이 키 설정">
+        <span class="kd"></span><span id="keyBadgeText">키 없음</span>
+      </button>
     </div>
-    <div class="langs" role="group" aria-label="상대 언어">
-      <button class="lang" type="button" data-lang="en" aria-pressed="true"><b>EN</b><i>영어</i></button>
-      <button class="lang" type="button" data-lang="ja" aria-pressed="false"><b>JA</b><i>일본어</i></button>
-      <button class="lang" type="button" data-lang="zh-CN" aria-pressed="false"><b>ZH</b><i>중국어</i></button>
-      <button class="lang" type="button" data-lang="ko" aria-pressed="false"><b>KO</b><i>한국어</i></button>
-    </div>
+
+    <nav class="modes" role="tablist" aria-label="통역 방식">
+      <button class="mode" type="button" role="tab" data-mode="listen" aria-selected="true">
+        <b>듣기 통역</b><i>상대 말 → 한국어</i>
+      </button>
+      <button class="mode" type="button" role="tab" data-mode="talk" aria-selected="false">
+        <b>양방향 대화</b><i>서로 통역</i>
+      </button>
+      <button class="mode" type="button" role="tab" data-mode="camera" aria-selected="false">
+        <b>카메라 AI</b><i>비추고 묻기</i>
+      </button>
+    </nav>
   </header>
 
   <main>
+    <section class="keypanel" id="keyPanel" hidden aria-label="제미나이 API 키">
+      <div class="kp-head">
+        <span class="kp-lab">Gemini API 키<span>무료 등급 가능</span></span>
+        <button id="keyPanelClose" type="button">닫기</button>
+      </div>
+      <div class="keyrow">
+        <input id="keyInput" type="password" inputmode="text" autocomplete="off"
+               autocapitalize="off" spellcheck="false" placeholder="AIza…">
+        <button id="keyEye" type="button" aria-pressed="false">보기</button>
+      </div>
+      <div class="keyacts">
+        <button class="kp-save" id="keySave" type="button">저장</button>
+        <button class="kp-del" id="keyDel" type="button">키 삭제</button>
+      </div>
+      <p class="keyhint">키는 이 브라우저에만 저장되고 어디로도 보내지 않아요.
+        <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">무료 키 발급받기</a></p>
+    </section>
+
+    <button class="cta" id="ctaKey" type="button">
+      <b>무료 제미나이 키 입력하기</b>
+      <span>붙여 넣으면 바로 실시간 통역이 켜집니다 · 이 폰에만 저장</span>
+    </button>
+
+    <div class="langs" id="talkLangs" role="group" aria-label="상대 언어" hidden>
+      <button class="lang tlk" type="button" data-tl="en" aria-pressed="true"><b>EN</b><i>영어</i></button>
+      <button class="lang tlk" type="button" data-tl="ja" aria-pressed="false"><b>JA</b><i>일본어</i></button>
+      <button class="lang tlk" type="button" data-tl="zh" aria-pressed="false"><b>ZH</b><i>중국어</i></button>
+      <button class="lang tlk" type="button" data-tl="auto" aria-pressed="false"><b>AUTO</b><i>자유</i></button>
+    </div>
+
     <section class="board">
       <div class="bhead">
         <span class="state" id="state"><span class="dot"></span><span id="stateText">멈춤</span></span>
-        <span class="pair" id="pairLabel">KO → EN</span>
+        <span class="pair" id="pairLabel">AUTO → KO</span>
+      </div>
+
+      <div class="camwrap" id="camWrap" hidden>
+        <video id="cam" autoplay playsinline muted></video>
+        <span class="camtag">후면 카메라</span>
       </div>
 
       <div class="heard" id="heard"><span class="ph">아래 시작을 누르고 말해 주세요</span></div>
@@ -358,14 +465,13 @@
       <div class="tear" aria-hidden="true"></div>
 
       <div class="out" id="out" aria-live="polite"><span class="ph">통역한 말이 여기에 크게 나옵니다. 상대에게 화면을 보여 주세요.</span></div>
-      <span class="src" id="src"></span>
 
       <div class="brow">
         <button class="speak" id="speak" type="button" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></svg>
-          읽어 주기
+          다시 읽기
         </button>
-        <button class="auto" id="auto" type="button" aria-pressed="true">자동 읽기</button>
+        <span class="hint" id="modeHint">상대가 무슨 말을 해도 한국어로</span>
       </div>
 
       <div class="notice" id="notice" hidden>
@@ -375,10 +481,29 @@
     </section>
 
     <details class="fold" id="foldType">
-      <summary>직접 입력 <span class="tag dim">키보드로도</span></summary>
+      <summary>직접 입력 <span class="tag dim">키 없이 간단 번역</span></summary>
       <div class="foldbody">
+        <div class="langs" role="group" aria-label="번역할 언어" id="typeLangs">
+          <button class="lang typ" type="button" data-lang="en" aria-pressed="true"><b>EN</b><i>영어</i></button>
+          <button class="lang typ" type="button" data-lang="ja" aria-pressed="false"><b>JA</b><i>일본어</i></button>
+          <button class="lang typ" type="button" data-lang="zh-CN" aria-pressed="false"><b>ZH</b><i>중국어</i></button>
+          <button class="lang typ" type="button" data-lang="ko" aria-pressed="false"><b>KO</b><i>한국어</i></button>
+        </div>
         <textarea id="q" rows="2" placeholder="여기에 쓰면 통역해요" autocapitalize="sentences" spellcheck="false"></textarea>
-        <button class="gobtn" id="go" type="button">통역</button>
+        <button class="gobtn" id="go" type="button">번역</button>
+      </div>
+    </details>
+
+    <details class="fold quiet" id="foldHelp">
+      <summary>이렇게 씁니다</summary>
+      <div class="foldbody help">
+        <ol>
+          <li><b>듣기 통역</b>: 시작을 누르고 상대에게 들려주면, 무슨 말이든 1~2초 만에 한국어 음성과 자막으로 나옵니다. 내가 한국어로 말하면 조용히 넘깁니다.</li>
+          <li><b>양방향 대화</b>: 서로 번갈아 말해도 알아서 언어를 가려 통역합니다. 상대 언어를 골라 두면 더 정확합니다.</li>
+          <li><b>카메라 AI</b>: 후면 카메라로 메뉴판·간판을 비추고 한국어로 물어보면 화면을 보고 답해 줍니다.</li>
+          <li>키는 위 <b>키 없음</b> 배지를 눌러 넣습니다. 무료 등급 키로도 되고, 이 폰 브라우저에만 남습니다.</li>
+          <li>키가 없거나 마이크를 못 쓸 때는 <b>직접 입력</b>으로 짧은 문장을 번역할 수 있습니다.</li>
+        </ol>
       </div>
     </details>
 
@@ -396,7 +521,7 @@
       <svg id="togIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3z"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.5"/></svg>
       <span class="lbl" id="toggleText">시작</span>
     </button>
-    <p class="barhint" id="barHint">크롬에서 열면 말하는 대로 통역해요</p>
+    <p class="barhint" id="barHint">시작을 누르고 상대에게 들려주세요</p>
   </div>
 </div>
 
@@ -404,80 +529,61 @@
 (function(){
   "use strict";
 
-  var CODE = {en:"EN", ja:"JA", "zh-CN":"ZH", ko:"KO"};
-  var NAME = {en:"영어", ja:"일본어", "zh-CN":"중국어", ko:"한국어"};
-  var SPK  = {en:"en-US", ja:"ja-JP", "zh-CN":"zh-CN", ko:"ko-KR"};
-  var API  = "https://api.mymemory.translated.net/get";
+  var $ = function(id){ return document.getElementById(id); };
+
+  var K_KEY = "tr.gemini_key", K_MODE = "tr.mode.v3", K_TALK = "tr.talk.v3", K_HIST = "ti.hist.v2";
   var HIST_MAX = 10;
-  var K_HIST = "ti.hist.v2", K_AUTO = "ti.auto.v2", K_THEM = "ti.them.v2";
+  var WS_BASE = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
+  var M_TRANSLATE = "models/gemini-4-live-translate";
+  var M_LIVE = "models/gemini-4-live";
 
-  function $(id){ return document.getElementById(id); }
+  var TALK = {
+    en:{code:"en", label:"English", name:"영어"},
+    ja:{code:"ja", label:"Japanese", name:"일본어"},
+    zh:{code:"zh", label:"Chinese", name:"중국어"},
+    auto:{code:"auto", label:"자동", name:"자유"}
+  };
+  var CODE = {en:"EN", ja:"JA", "zh-CN":"ZH", zh:"ZH", ko:"KO", auto:"AUTO"};
+  var NAME = {en:"영어", ja:"일본어", "zh-CN":"중국어", zh:"중국어", ko:"한국어", auto:"자유"};
+  var SPK  = {en:"en-US", ja:"ja-JP", "zh-CN":"zh-CN", zh:"zh-CN", ko:"ko-KR"};
 
-  var S = { them:"en", foreign:"en", running:false, auto:true };
-  var rec = null, restartT = null, fails = 0, wake = null, noticeT = null, startToken = 0;
+  var S = {
+    mode:"listen", talk:"en", key:"", typeLang:"en",
+    want:false, wsOk:false, token:0, attempt:0, lastMsg:0,
+    ws:null, stream:null, camStream:null,
+    inCtx:null, outCtx:null, srcNode:null, inNode:null, gainNode:null, inRate:16000,
+    raw:[], head:0, nextStart:0, srcs:[], micOn:false,
+    videoT:0, canvas:null, camCtx2d:null,
+    seg:{inp:"", out:""}, interim:"", turnClosed:false, last:{text:"", lang:"ko"},
+    reconnectT:null, watchT:null, wake:null, noticeT:null, keyPanelOpen:false
+  };
 
-  var outEl = $("out"), heardEl = $("heard"), srcEl = $("src"), pairEl = $("pairLabel");
+  var heardEl = $("heard"), outEl = $("out"), pairEl = $("pairLabel"), hintEl = $("modeHint");
   var stateEl = $("state"), stateText = $("stateText");
-  var speakEl = $("speak"), autoEl = $("auto");
   var noticeEl = $("notice"), noticeTextEl = $("noticeText");
   var toggleEl = $("toggle"), toggleText = $("toggleText"), barHint = $("barHint");
+  var keyBadge = $("keyBadge"), keyBadgeText = $("keyBadgeText");
+  var keyPanel = $("keyPanel"), keyInput = $("keyInput"), keyEye = $("keyEye"), ctaKey = $("ctaKey");
+  var camWrap = $("camWrap"), camEl = $("cam");
+  var talkLangs = $("talkLangs"), typeLangs = $("typeLangs");
+  var speakEl = $("speak");
   var qEl = $("q"), goEl = $("go");
   var histEl = $("hist"), histEmpty = $("histEmpty"), histCount = $("histCount");
-  var foldType = $("foldType");
 
   var canSpeak = (typeof window.speechSynthesis !== "undefined") &&
                  (typeof window.SpeechSynthesisUtterance !== "undefined");
-  var last = { text:"", lang:"en" };
 
-  /* ── 방향 ─────────────────────────────── */
-  function me(){ return S.them === "ko" ? S.foreign : "ko"; }
-  function them(){ return S.them; }
+  /* ── 저장 ─────────────────────────────── */
+  function lsGet(k){ try { return localStorage.getItem(k); } catch(e){ return null; } }
+  function lsSet(k, v){ try { if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch(e){} }
 
-  function hintText(){
-    if (!canHear()) return "마이크 인식은 크롬에서 열어 주세요";
-    if (them() === "ko") return "상대 말을 듣고 한국어로 보여 줘요";
-    return "크롬에서 열면 말하는 대로 통역해요";
+  function readStored(){
+    S.key = lsGet(K_KEY) || "";
+    var m = lsGet(K_MODE);
+    if (m === "listen" || m === "talk" || m === "camera") S.mode = m;
+    var t = lsGet(K_TALK);
+    if (t && TALK[t]) S.talk = t;
   }
-
-  function renderDir(){
-    $("mineCode").textContent = CODE[me()] || "";
-    $("theirCode").textContent = CODE[them()] || "";
-    pairEl.textContent = (CODE[me()] || "") + " → " + (CODE[them()] || "");
-
-    var chips = document.querySelectorAll(".lang");
-    for (var i = 0; i < chips.length; i++){
-      var on = chips[i].getAttribute("data-lang") === S.them;
-      chips[i].setAttribute("aria-pressed", on ? "true" : "false");
-    }
-    qEl.placeholder = me() === "ko" ? "여기에 쓰면 통역해요" : "Type here to translate";
-
-    if (rec){ try { rec.lang = SPK[me()]; } catch(e){} }
-    barHint.textContent = hintText();
-    if (S.running) restartRec();
-    try { localStorage.setItem(K_THEM, S.them); } catch(e){}
-  }
-
-  $("swap").addEventListener("click", function(){
-    if (S.them === "ko"){
-      S.them = S.foreign;
-    } else {
-      S.foreign = S.them;
-      S.them = "ko";
-    }
-    renderDir();
-  });
-
-  (function bindChips(){
-    var chips = document.querySelectorAll(".lang");
-    for (var i = 0; i < chips.length; i++){
-      chips[i].addEventListener("click", function(){
-        var code = this.getAttribute("data-lang");
-        if (code === "ko"){ S.them = "ko"; }
-        else { S.foreign = code; S.them = code; }
-        renderDir();
-      });
-    }
-  })();
 
   /* ── 상태 · 안내 ──────────────────────── */
   function setState(kind, text){
@@ -486,25 +592,32 @@
   }
 
   function notice(msg){
-    if (!msg){ noticeEl.hidden = true; clearTimeout(noticeT); return; }
+    if (!msg){ noticeEl.hidden = true; clearTimeout(S.noticeT); return; }
     noticeTextEl.textContent = msg;
     noticeEl.hidden = false;
-    clearTimeout(noticeT);
-    noticeT = setTimeout(function(){ noticeEl.hidden = true; }, 7000);
+    clearTimeout(S.noticeT);
+    S.noticeT = setTimeout(function(){ noticeEl.hidden = true; }, 8000);
   }
   $("noticeClose").addEventListener("click", function(){ notice(""); });
 
-  function openType(){
-    try { foldType.open = true; } catch(e){ foldType.setAttribute("open", "open"); }
+  /* ── 전광판 글 ─────────────────────────── */
+  function emptyHeard(){
+    if (S.mode === "camera") return "카메라로 비추고 한국어로 물어보세요";
+    if (S.mode === "listen") return "상대가 말하면 들린 말이 여기에 흐릅니다";
+    return "말하면 들린 말이 여기에 흐릅니다";
+  }
+  function emptyOut(){
+    if (S.mode === "camera") return "제미나이가 화면을 보고 한국어로 답합니다";
+    if (S.mode === "listen") return "한국어 통역이 여기에 크게 나옵니다";
+    return "상대 말로 · 한국어로 바로 통역합니다";
   }
 
-  /* ── 전광판 글 ─────────────────────────── */
-  function setHeard(text, live){
+  function setHeard(text){
     heardEl.innerHTML = "";
     if (!text){
       var s = document.createElement("span");
       s.className = "ph";
-      s.textContent = S.running ? "듣고 있어요. 말해 주세요." : "아래 시작을 누르고 말해 주세요";
+      s.textContent = S.want ? "듣고 있어요…" : emptyHeard();
       heardEl.appendChild(s);
       heardEl.className = "heard";
       return;
@@ -513,43 +626,749 @@
     heardEl.className = "heard live";
   }
 
-  function outClass(text, to){
+  function sizeClass(text){
     var t = String(text || "");
-    var cjk = (to === "ja" || to === "zh-CN");
+    var cjk = /[\u3000-\u303f\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]/.test(t);
     var cls = "out";
     if (cjk){
       cls += " cjk";
-      if (t.length > 34) cls += " s2";
-      else if (t.length > 20) cls += " s1";
+      if (t.length > 44) cls += " s2";
+      else if (t.length > 24) cls += " s1";
     } else {
-      if (t.length > 64) cls += " s2";
-      else if (t.length > 30) cls += " s1";
+      if (t.length > 88) cls += " s2";
+      else if (t.length > 44) cls += " s1";
     }
     return cls;
   }
 
-  function showResult(text, src, from, to){
-    outEl.className = outClass(text, to);
+  function setOut(text){
+    outEl.innerHTML = "";
+    if (!text){
+      var s = document.createElement("span");
+      s.className = "ph";
+      s.textContent = emptyOut();
+      outEl.className = "out";
+      outEl.appendChild(s);
+      return;
+    }
+    outEl.className = sizeClass(text);
     outEl.textContent = text;
-    void outEl.offsetWidth;
-    outEl.className += " in";
-    srcEl.textContent = src ? "“" + src + "”" : "";
-    last.text = text;
-    last.lang = to;
-    if (canSpeak) speakEl.hidden = false;
-    if (S.auto && canSpeak) speak(text, to);
+  }
+
+  function langFor(text){
+    if (/[\uac00-\ud7af]/.test(String(text || ""))) return "ko";
+    if (S.mode === "talk" && S.talk !== "auto") return S.talk;
+    return "en";
+  }
+
+  function showSpeak(text){
+    S.last.text = String(text || "");
+    S.last.lang = langFor(text);
+    if (canSpeak) speakEl.hidden = !S.last.text;
+  }
+
+  /* ── 키 ───────────────────────────────── */
+  function openKey(open){
+    S.keyPanelOpen = open !== false;
+    keyPanel.hidden = !S.keyPanelOpen;
+    if (S.keyPanelOpen){
+      try { keyInput.value = S.key || ""; } catch(e){}
+      try { keyInput.focus(); } catch(e){}
+    }
+  }
+
+  function renderKey(){
+    var has = !!S.key;
+    keyBadge.className = "keybadge " + (has ? "ok" : "none");
+    keyBadgeText.textContent = has ? "키 연결됨" : "키 없음";
+    ctaKey.hidden = has;
+    if (has && S.keyPanelOpen) openKey(false);
+  }
+
+  keyBadge.addEventListener("click", function(){ openKey(!S.keyPanelOpen); });
+  ctaKey.addEventListener("click", function(){ openKey(true); });
+  $("keyPanelClose").addEventListener("click", function(){ openKey(false); });
+
+  keyEye.addEventListener("click", function(){
+    var show = keyInput.type === "password";
+    keyInput.type = show ? "text" : "password";
+    keyEye.setAttribute("aria-pressed", show ? "true" : "false");
+    keyEye.textContent = show ? "숨기기" : "보기";
+  });
+
+  $("keySave").addEventListener("click", function(){
+    var v = String(keyInput.value || "").replace(/\s+/g, "");
+    if (!v){ notice("키를 붙여 넣어 주세요."); return; }
+    if (v.length < 20){ notice("키가 너무 짧아요. AI Studio에서 받은 키를 그대로 붙여 넣어 주세요."); return; }
+    S.key = v;
+    lsSet(K_KEY, v);
+    renderKey();
+    openKey(false);
+    notice("키를 저장했어요. 이제 시작을 누르면 실시간 통역이 켜집니다.");
+  });
+
+  $("keyDel").addEventListener("click", function(){
+    S.key = "";
+    lsSet(K_KEY, null);
+    try { keyInput.value = ""; } catch(e){}
+    renderKey();
+    if (S.want) stop("키를 지워서 멈췄어요.");
+    notice("키를 지웠어요. 이제 직접 입력만 됩니다.");
+  });
+
+  /* ── 모드 ─────────────────────────────── */
+  function pairText(){
+    if (S.mode === "listen") return "AUTO → KO";
+    if (S.mode === "camera") return "CAM · KO";
+    return "KO ⇄ " + (CODE[S.talk] || "EN");
+  }
+
+  function renderMode(){
+    var tabs = document.querySelectorAll(".mode");
+    for (var i = 0; i < tabs.length; i++){
+      tabs[i].setAttribute("aria-selected", tabs[i].getAttribute("data-mode") === S.mode ? "true" : "false");
+    }
+    pairEl.textContent = pairText();
+    talkLangs.hidden = S.mode !== "talk";
+    camWrap.hidden = S.mode !== "camera";
+
+    var chips = document.querySelectorAll(".tlk");
+    for (var j = 0; j < chips.length; j++){
+      chips[j].setAttribute("aria-pressed", chips[j].getAttribute("data-tl") === S.talk ? "true" : "false");
+    }
+
+    if (S.mode === "listen"){
+      hintEl.textContent = "상대가 무슨 말을 해도 한국어로";
+      barHint.textContent = "시작을 누르고 상대에게 들려주세요";
+    } else if (S.mode === "talk"){
+      hintEl.textContent = "말하는 언어를 알아서 가려요";
+      barHint.textContent = "시작하고 서로 번갈아 말해 보세요";
+    } else {
+      hintEl.textContent = "화면을 비추고 물어보세요";
+      barHint.textContent = "카메라를 비추고 한국어로 물어보세요";
+    }
+    if (!S.want){ setHeard(""); setOut(""); }
+    lsSet(K_MODE, S.mode);
+    lsSet(K_TALK, S.talk);
+  }
+
+  (function bindModes(){
+    var tabs = document.querySelectorAll(".mode");
+    for (var i = 0; i < tabs.length; i++){
+      tabs[i].addEventListener("click", function(){
+        var m = this.getAttribute("data-mode");
+        if (!m || m === S.mode) return;
+        if (S.want) stop("방식을 바꿔서 멈췄어요.");
+        S.mode = m;
+        renderMode();
+      });
+    }
+    var chips = document.querySelectorAll(".tlk");
+    for (var j = 0; j < chips.length; j++){
+      chips[j].addEventListener("click", function(){
+        var t = this.getAttribute("data-tl");
+        if (!t || t === S.talk) return;
+        S.talk = t;
+        renderMode();
+        if (S.want) notice("상대 언어를 바꿨어요. 멈췄다가 다시 시작하면 적용됩니다.");
+      });
+    }
+  })();
+
+  /* ── 오디오: 내보내기 ─────────────────── */
+  function b64FromInt16(a){
+    var bytes = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+    var s = "", i, CH = 0x8000;
+    for (i = 0; i < bytes.length; i += CH){
+      s += String.fromCharCode.apply(null, bytes.subarray(i, Math.min(i + CH, bytes.length)));
+    }
+    return btoa(s);
+  }
+
+  function toInt16(v){
+    if (v > 1) return 32767;
+    if (v < -1) return -32768;
+    return Math.round(v * 32767);
+  }
+
+  function sendAudioChunk(pcm){
+    if (!S.ws || S.ws.readyState !== 1 || !S.wsOk) return;
+    send({ realtimeInput: { audio: { mimeType: "audio/pcm;rate=16000", data: b64FromInt16(pcm) } } });
+  }
+
+  function feedAudio(frame){
+    if (!S.want || !frame || !frame.length) return;
+    var raw = S.raw, i;
+    for (i = 0; i < frame.length; i++) raw.push(frame[i]);
+
+    var rate = S.inRate || 16000;
+    if (rate === 16000){
+      while (raw.length - S.head >= 1600){
+        var c1 = new Int16Array(1600);
+        for (i = 0; i < 1600; i++) c1[i] = toInt16(raw[S.head + i]);
+        S.head += 1600;
+        sendAudioChunk(c1);
+      }
+    } else {
+      var ratio = rate / 16000, step = Math.round(1600 * ratio);
+      while (raw.length - S.head >= step){
+        var c2 = new Int16Array(1600);
+        for (i = 0; i < 1600; i++){
+          var x = i * ratio, i0 = Math.floor(x), fr = x - i0;
+          var a = raw[S.head + i0];
+          if (a === undefined) a = 0;
+          var b = raw[S.head + i0 + 1];
+          if (b === undefined) b = a;
+          c2[i] = toInt16(a + (b - a) * fr);
+        }
+        S.head += step;
+        sendAudioChunk(c2);
+      }
+    }
+    if (S.head > 65536){ S.raw = raw.slice(S.head); S.head = 0; }
+  }
+
+  var WORKLET_CODE =
+    "class CapWorklet extends AudioWorkletProcessor{" +
+    "process(inputs){var ch=inputs[0]&&inputs[0][0];if(ch){this.port.postMessage(ch.slice(0));}return true;}} " +
+    "registerProcessor('cap',CapWorklet);";
+
+  function startMic(stream){
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+    try { S.inCtx = new AC({ sampleRate: 16000 }); } catch(e){
+      try { S.inCtx = new AC(); } catch(e2){ S.inCtx = null; return false; }
+    }
+    S.inRate = S.inCtx.sampleRate || 16000;
+    S.raw = []; S.head = 0;
+    S.srcNode = S.inCtx.createMediaStreamSource(stream);
+    S.gainNode = S.inCtx.createGain();
+    S.gainNode.gain.value = 0;
+    S.gainNode.connect(S.inCtx.destination);
+
+    var used = false;
+    function fallback(){
+      if (used) return;
+      used = true;
+      try {
+        S.inNode = S.inCtx.createScriptProcessor(4096, 1, 1);
+        S.inNode.onaudioprocess = function(ev){ feedAudio(ev.inputBuffer.getChannelData(0)); };
+        S.srcNode.connect(S.inNode);
+        S.inNode.connect(S.gainNode);
+      } catch(e){ notice("마이크 소리를 처리하지 못했어요. 크롬에서 다시 열어 주세요."); }
+    }
+
     try {
-      var r = outEl.getBoundingClientRect();
-      if (r.bottom > window.innerHeight - 120) outEl.scrollIntoView({ behavior:"smooth", block:"center" });
+      if (S.inCtx.audioWorklet && typeof window.AudioWorkletNode === "function" &&
+          typeof window.Blob === "function" && window.URL && window.URL.createObjectURL){
+        var url = window.URL.createObjectURL(new window.Blob([WORKLET_CODE], { type: "application/javascript" }));
+        S.inCtx.audioWorklet.addModule(url).then(function(){
+          if (used || !S.inCtx || !S.srcNode) return;
+          used = true;
+          var node = new window.AudioWorkletNode(S.inCtx, "cap");
+          node.port.onmessage = function(ev){ feedAudio(ev.data && ev.data.data ? ev.data.data : ev.data); };
+          S.srcNode.connect(node);
+          node.connect(S.gainNode);
+          S.inNode = node;
+        }).catch(fallback);
+        return true;
+      }
+    } catch(e){}
+    fallback();
+    return true;
+  }
+
+  /* ── 오디오: 재생 ─────────────────────── */
+  function initOut(){
+    if (S.outCtx) return;
+    var AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    try { S.outCtx = new AC(); } catch(e){ S.outCtx = null; return; }
+    if (S.outCtx.state === "suspended" && S.outCtx.resume){ try { S.outCtx.resume(); } catch(e){} }
+    S.nextStart = 0;
+  }
+
+  function stopPlayback(){
+    var list = S.srcs || [], i;
+    for (i = 0; i < list.length; i++){ try { list[i].stop(0); } catch(e){} }
+    S.srcs = [];
+    S.nextStart = 0;
+  }
+
+  function playPcm(b64){
+    if (!b64) return;
+    initOut();
+    if (!S.outCtx) return;
+    var bin, i;
+    try { bin = atob(b64); } catch(e){ return; }
+    var n = bin.length >> 1;
+    if (!n) return;
+    var f32 = new Float32Array(n);
+    for (i = 0; i < n; i++){
+      var v = (bin.charCodeAt(i * 2 + 1) << 8) | bin.charCodeAt(i * 2);
+      if (v >= 32768) v -= 65536;
+      f32[i] = v / 32768;
+    }
+    var buf;
+    try { buf = S.outCtx.createBuffer(1, n, 24000); } catch(e){ return; }
+    try {
+      if (buf.copyToChannel) buf.copyToChannel(f32, 0);
+      else buf.getChannelData(0).set(f32);
+    } catch(e){
+      try { buf.getChannelData(0).set(f32); } catch(e2){ return; }
+    }
+    var src;
+    try { src = S.outCtx.createBufferSource(); } catch(e){ return; }
+    try { src.buffer = buf; src.connect(S.outCtx.destination); } catch(e){ return; }
+    var now = S.outCtx.currentTime || 0;
+    var t = Math.max(now + 0.06, S.nextStart || 0);
+    try { src.start(t); } catch(e){ return; }
+    S.nextStart = t + buf.duration;
+    S.srcs.push(src);
+    src.onended = function(){ S.srcs = S.srcs.filter(function(x){ return x !== src; }); };
+  }
+
+  /* ── 카메라 ───────────────────────────── */
+  function attachCam(stream){
+    try {
+      camEl.srcObject = stream;
+      if (camEl.play) { var p = camEl.play(); if (p && p.catch) p.catch(function(){}); }
     } catch(e){}
   }
 
-  /* ── 번역 (MyMemory) ───────────────────── */
-  function decode(s){
+  function snapFrame(){
+    if (!S.want || !S.wsOk || S.mode !== "camera") return;
+    var c2 = S.camCtx2d, vw, vh, w, h;
+    try {
+      vw = camEl.videoWidth || 640;
+      vh = camEl.videoHeight || 480;
+      if (!S.canvas){
+        S.canvas = document.createElement("canvas");
+        S.camCtx2d = S.canvas.getContext ? S.canvas.getContext("2d") : null;
+        c2 = S.camCtx2d;
+      }
+      if (!c2) return;
+      var scale = Math.min(1, 640 / Math.max(vw, vh));
+      w = Math.max(2, Math.round(vw * scale));
+      h = Math.max(2, Math.round(vh * scale));
+      S.canvas.width = w; S.canvas.height = h;
+      c2.drawImage(camEl, 0, 0, w, h);
+      var url = S.canvas.toDataURL("image/jpeg", 0.6);
+      var k = url.indexOf(",");
+      if (k < 0) return;
+      send({ realtimeInput: { video: { mimeType: "image/jpeg", data: url.slice(k + 1) } } });
+    } catch(e){}
+  }
+
+  function startVideo(){
+    if (S.videoT || S.mode !== "camera") return;
+    snapFrame();
+    S.videoT = setInterval(snapFrame, 1000);
+  }
+  function stopVideo(){
+    if (S.videoT){ clearInterval(S.videoT); S.videoT = 0; }
+  }
+
+  /* ── 세션 설정 ────────────────────────── */
+  function talkInstruction(){
+    if (S.talk === "auto"){
+      return "You are a real-time simultaneous interpreter between Korean and the other speaker's language. " +
+        "Automatically detect the language of each utterance. If the speaker speaks Korean, immediately speak ONLY " +
+        "the natural translation in the other speaker's language. If the speaker speaks any foreign language, " +
+        "immediately speak ONLY the natural Korean translation. Never add explanations, greetings, or commentary.";
+    }
+    var t = TALK[S.talk] || TALK.en;
+    return "You are a real-time simultaneous interpreter between Korean and " + t.label + ". " +
+      "Automatically detect the language of each utterance. If the speaker speaks Korean, immediately speak ONLY " +
+      "the natural " + t.label + " translation. If the speaker speaks " + t.label + " or another foreign language, " +
+      "immediately speak ONLY the natural Korean translation. Never add explanations, greetings, or commentary.";
+  }
+
+  var CAMERA_INSTRUCTION =
+    "You are a friendly travel assistant for a Korean traveler. You see the live camera view from their phone " +
+    "and hear them speak in Korean. Answer in Korean, briefly and clearly, in one to three short sentences. " +
+    "If they point the camera at a menu, sign, product, or place, read it out and explain what it is, what it " +
+    "costs, and what they should know. Do not describe the image unless asked. Never add greetings or filler.";
+
+  function buildSetup(){
+    if (S.mode === "listen"){
+      return { setup: {
+        model: M_TRANSLATE,
+        inputAudioTranscription: {},
+        outputAudioTranscription: {},
+        generationConfig: {
+          responseModalities: ["AUDIO"],
+          translationConfig: { targetLanguageCode: "ko", echoTargetLanguage: false }
+        }
+      } };
+    }
+    return { setup: {
+      model: M_LIVE,
+      inputAudioTranscription: {},
+      outputAudioTranscription: {},
+      generationConfig: { responseModalities: ["AUDIO"] },
+      systemInstruction: {
+        parts: [{ text: S.mode === "camera" ? CAMERA_INSTRUCTION : talkInstruction() }]
+      }
+    } };
+  }
+
+  /* ── WebSocket ────────────────────────── */
+  function wsUrl(){
+    return WS_BASE + "?key=" + encodeURIComponent(S.key);
+  }
+
+  function send(obj){
+    if (!S.ws || S.ws.readyState !== 1) return false;
+    try { S.ws.send(JSON.stringify(obj)); return true; } catch(e){ return false; }
+  }
+
+  function decodeFrame(raw){
+    if (typeof raw === "string") return raw;
+    if (!raw) return "";
+    try {
+      if (raw instanceof ArrayBuffer || (typeof raw.byteLength === "number" && raw.byteLength !== undefined)){
+        var bytes = new Uint8Array(raw);
+        if (typeof TextDecoder !== "undefined"){
+          return new TextDecoder("utf-8").decode(bytes);
+        }
+        var s = "", i;
+        for (i = 0; i < bytes.length; i++) s += String.fromCharCode(bytes[i]);
+        return decodeURIComponent(escape(s));
+      }
+    } catch(e){}
+    return "";
+  }
+
+  function liveLabel(){
+    if (S.mode === "listen") return "통역 중";
+    if (S.mode === "camera") return "보는 중";
+    return "대화 중";
+  }
+
+  function clearTimers(){
+    clearTimeout(S.reconnectT); S.reconnectT = null;
+    clearInterval(S.watchT); S.watchT = null;
+  }
+
+  function closeWs(code){
+    var w = S.ws;
+    S.ws = null;
+    S.wsOk = false;
+    if (!w) return;
+    try {
+      w.onopen = null; w.onmessage = null; w.onclose = null; w.onerror = null;
+      w.close(code || 1000);
+    } catch(e){}
+  }
+
+  function reconnectSoon(delay){
+    clearTimeout(S.reconnectT);
+    S.reconnectT = setTimeout(function(){
+      S.reconnectT = null;
+      if (!S.want) return;
+      openSession(S.token);
+    }, delay || 1000);
+  }
+
+  function closeLooksFatal(code, reason){
+    var r = String(reason || "");
+    if (code === 4401 || code === 4403) return r || "키를 확인해 주세요";
+    if (/API[_ ]?KEY|api key|invalid|API key not valid|permission|unauthorized|quota|RESOURCE_EXHAUSTED/i.test(r)) return r;
+    return "";
+  }
+
+  function handleMessage(msg){
+    if (!msg) return;
+
+    if (msg.setupComplete){
+      S.wsOk = true;
+      S.attempt = 0;
+      setState("live", liveLabel());
+      if (S.mode === "camera") startVideo();
+      return;
+    }
+
+    if (msg.goAway){
+      notice("연결을 새로 잇는 중이에요. 잠깐만요.");
+      reconnectSoon(1200);
+      return;
+    }
+
+    var sc = msg.serverContent;
+    if (!sc) return;
+
+    var parts = (sc.modelTurn && sc.modelTurn.parts) || [], i;
+    for (i = 0; i < parts.length; i++){
+      var p = parts[i];
+      if (p && p.inlineData && p.inlineData.data) playPcm(p.inlineData.data);
+    }
+
+    if (sc.interrupted) stopPlayback();
+
+    if (sc.inputTranscription && sc.inputTranscription.text) pushTrans("in", sc.inputTranscription.text);
+    if (sc.interimInputTranscription && sc.interimInputTranscription.text) showInterim(sc.interimInputTranscription.text);
+    if (sc.outputTranscription && sc.outputTranscription.text) pushTrans("out", sc.outputTranscription.text);
+
+    if (sc.turnComplete) endTurn();
+  }
+
+  function newTurnIfClosed(){
+    if (!S.turnClosed) return;
+    S.turnClosed = false;
+    S.seg = { inp:"", out:"" };
+    S.interim = "";
+    setOut("");
+  }
+
+  function pushTrans(which, text){
+    if (!text) return;
+    newTurnIfClosed();
+    if (which === "in"){
+      S.interim = "";
+      S.seg.inp += text;
+      setHeard(S.seg.inp);
+    } else {
+      S.seg.out += text;
+      setOut(S.seg.out);
+      showSpeak(S.seg.out);
+    }
+  }
+
+  function showInterim(text){
+    if (!text) return;
+    newTurnIfClosed();
+    S.interim = text;
+    setHeard((S.seg.inp + " " + S.interim).replace(/^\s+/, ""));
+  }
+
+  function endTurn(){
+    if (S.seg.inp || S.seg.out){
+      pushHist({ q: S.seg.inp, a: S.seg.out, tag: modeTag(), at: Date.now() });
+    }
+    S.interim = "";
+    S.turnClosed = true;
+    if (S.want) setState("live", liveLabel());
+  }
+
+  function modeTag(){
+    if (S.mode === "listen") return "듣기·KO";
+    if (S.mode === "camera") return "카메라";
+    return "대화·" + (TALK[S.talk] ? TALK[S.talk].name : "영어");
+  }
+
+  function openSession(tok){
+    clearTimeout(S.reconnectT);
+    S.reconnectT = null;
+    closeWs(1000);
+    var ws;
+    try { ws = new WebSocket(wsUrl()); } catch(e){
+      stop("연결을 만들지 못했어요. 크롬에서 다시 열어 주세요.");
+      return;
+    }
+    S.ws = ws;
+    try { ws.binaryType = "arraybuffer"; } catch(e){}
+    S.wsOk = false;
+    if (S.want) setState("busy", S.attempt ? "다시 잇는 중" : "연결 중");
+
+    ws.onopen = function(){
+      if (tok !== S.token || !S.want) return;
+      S.lastMsg = Date.now();
+      send(buildSetup());
+    };
+
+    ws.onmessage = function(ev){
+      if (tok !== S.token) return;
+      S.lastMsg = Date.now();
+      var txt = decodeFrame(ev && ev.data);
+      if (!txt) return;
+      var msg;
+      try { msg = JSON.parse(txt); } catch(e){ return; }
+      handleMessage(msg);
+    };
+
+    ws.onerror = function(){};
+
+    ws.onclose = function(ev){
+      if (tok !== S.token) return;
+      S.ws = null;
+      var wasLive = S.wsOk;
+      S.wsOk = false;
+      if (!S.want) return;
+      var code = ev && ev.code;
+      var reason = (ev && ev.reason) || "";
+      var fatal = closeLooksFatal(code, reason);
+      if (fatal){
+        stop("키나 사용 한도를 확인해 주세요. " + (reason ? "(" + reason + ")" : ""));
+        return;
+      }
+      S.attempt++;
+      if (!wasLive && S.attempt >= 3){
+        stop("연결이 되지 않아요. 키가 맞는지, 무료 등급 한도가 남았는지 확인한 뒤 다시 시작해 주세요.");
+        return;
+      }
+      if (wasLive && S.attempt >= 8){
+        stop("연결이 자꾸 끊겨서 멈췄어요. 잠시 뒤 다시 시작해 주세요.");
+        return;
+      }
+      setState("busy", "다시 잇는 중");
+      notice("연결이 끊겨 다시 잇는 중이에요.");
+      reconnectSoon(wasLive ? Math.min(4000, 600 * S.attempt) : Math.min(6000, 700 * S.attempt));
+    };
+  }
+
+  function startWatch(){
+    clearInterval(S.watchT);
+    S.watchT = setInterval(function(){
+      if (!S.want || !S.wsOk) return;
+      if (Date.now() - S.lastMsg > 110000){
+        notice("연결을 새로 잇는 중이에요.");
+        openSession(S.token);
+      }
+    }, 15000);
+  }
+
+  /* ── 시작 / 멈춤 ──────────────────────── */
+  function updateToggle(){
+    toggleEl.setAttribute("aria-pressed", S.want ? "true" : "false");
+    toggleEl.className = "main" + (S.want ? " on" : "");
+    toggleText.textContent = S.want ? "멈춤" : "시작";
+    $("togIcon").innerHTML = S.want
+      ? '<rect x="7" y="7" width="10" height="10" rx="2"/>'
+      : '<path d="M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3z"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.5"/>';
+  }
+
+  function stopTracks(stream){
+    if (!stream || !stream.getTracks) return;
+    var tr = stream.getTracks() || [], i;
+    for (i = 0; i < tr.length; i++){ try { tr[i].stop(); } catch(e){} }
+  }
+
+  function teardownAudio(){
+    try { if (S.inNode){ if (S.inNode.port) S.inNode.port.onmessage = null; if (S.inNode.onaudioprocess !== undefined) S.inNode.onaudioprocess = null; S.inNode.disconnect(); } } catch(e){}
+    try { if (S.srcNode) S.srcNode.disconnect(); } catch(e){}
+    try { if (S.gainNode) S.gainNode.disconnect(); } catch(e){}
+    try { if (S.inCtx && S.inCtx.close) S.inCtx.close(); } catch(e){}
+    try { if (S.outCtx && S.outCtx.close) S.outCtx.close(); } catch(e){}
+    S.inNode = null; S.srcNode = null; S.gainNode = null;
+    S.inCtx = null; S.outCtx = null;
+    S.raw = []; S.head = 0; S.nextStart = 0; S.srcs = [];
+    S.micOn = false;
+  }
+
+  function start(){
+    if (S.want) return;
+    if (!S.key){
+      openKey(true);
+      notice("먼저 제미나이 키를 넣어 주세요. 무료 등급으로도 됩니다.");
+      return;
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      notice("이 브라우저에서는 마이크를 쓸 수 없어요. 크롬에서 열어 주세요.");
+      return;
+    }
+    notice("");
+    S.want = true;
+    S.token++;
+    S.attempt = 0;
+    S.seg = { inp:"", out:"" };
+    S.interim = "";
+    S.turnClosed = false;
+    S.lastMsg = Date.now();
+    setHeard("");
+    setOut("");
+    showSpeak("");
+    updateToggle();
+    setState("busy", "켜는 중");
+    initOut();
+    requestWake();
+
+    var tok = S.token;
+    var constraints = {
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
+    };
+    if (S.mode === "camera"){
+      constraints.video = { facingMode: { ideal: "environment" }, width: { ideal: 640 }, height: { ideal: 480 } };
+    }
+
+    navigator.mediaDevices.getUserMedia(constraints).then(function(st){
+      if (tok !== S.token || !S.want){ stopTracks(st); return; }
+      S.stream = st;
+      if (S.mode === "camera"){
+        S.camStream = st;
+        attachCam(st);
+      }
+      startMic(st);
+      openSession(tok);
+      startWatch();
+    }).catch(function(e){
+      if (tok !== S.token) return;
+      S.want = false;
+      updateToggle();
+      setState("off", "멈춤");
+      setHeard("");
+      releaseWake();
+      var name = (e && e.name) || "";
+      if (S.mode === "camera" && /NotAllowed|Permission|NotFound|NotReadable|Overconstrained/i.test(name)){
+        notice("카메라와 마이크를 허용해 주세요. 주소창 옆 자물쇠에서 켤 수 있어요.");
+      } else if (/NotAllowed|Permission|Security/i.test(name)){
+        notice("마이크를 허용해 주세요. 주소창 옆 자물쇠에서 켤 수 있어요.");
+      } else {
+        notice("마이크나 카메라를 열지 못했어요. 다른 앱이 쓰고 있지 않은지 확인해 주세요.");
+      }
+    });
+  }
+
+  function stop(msg){
+    var was = S.want;
+    S.want = false;
+    S.token++;
+    clearTimers();
+    closeWs(1000);
+    stopPlayback();
+    stopVideo();
+    stopTracks(S.stream);
+    S.stream = null;
+    S.camStream = null;
+    try { camEl.srcObject = null; } catch(e){}
+    teardownAudio();
+    updateToggle();
+    setState("off", "멈춤");
+    if (!S.seg.inp && !S.seg.out) setHeard("");
+    releaseWake();
+    if (msg) notice(msg);
+    else if (was) notice("");
+  }
+
+  toggleEl.addEventListener("click", function(){
+    if (S.want) stop(""); else start();
+  });
+
+  /* ── 읽어 주기 ────────────────────────── */
+  function speak(text, lang){
+    if (!canSpeak || !text) return;
+    try {
+      window.speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = SPK[lang] || "en-US";
+      u.rate = 0.96;
+      var want = (SPK[lang] || "en").split("-")[0].toLowerCase();
+      var voices = window.speechSynthesis.getVoices() || [];
+      for (var i = 0; i < voices.length; i++){
+        if ((voices[i].lang || "").toLowerCase().indexOf(want) === 0){ u.voice = voices[i]; break; }
+      }
+      window.speechSynthesis.speak(u);
+    } catch(e){}
+  }
+  speakEl.addEventListener("click", function(){ speak(S.last.text, S.last.lang); });
+
+  /* ── 간단 번역 (MyMemory, 키 없이) ────── */
+  var API = "https://api.mymemory.translated.net/get";
+
+  function decodeEntities(s){
     return String(s).replace(/&(#x?[0-9a-fA-F]+|[a-zA-Z]+);/g, function(m, e){
       if (e.charAt(0) === "#"){
-        var n = (e.charAt(1) === "x" || e.charAt(1) === "X")
-          ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+        var n = (e.charAt(1) === "x" || e.charAt(1) === "X") ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
         if (isNaN(n)) return "";
         try { return String.fromCodePoint(n); } catch(err){ return ""; }
       }
@@ -558,7 +1377,7 @@
     });
   }
 
-  function chunk(text, max){
+  function chunkText(text, max){
     var t = String(text).replace(/\s+/g, " ").trim();
     var out = [], rest = t;
     while (rest.length > max){
@@ -595,7 +1414,7 @@
         var e2 = new Error("quota"); e2.kind = "quota"; throw e2;
       }
       if (!t || st !== "200") { var e3 = new Error("net"); e3.kind = "net"; throw e3; }
-      return decode(t);
+      return decodeEntities(t);
     }).catch(function(err){
       if (tid) clearTimeout(tid);
       if (err && err.kind === "quota") throw err;
@@ -608,7 +1427,7 @@
   }
 
   function translateAll(text, from, to){
-    var parts = chunk(text, 420), out = [], i = 0;
+    var parts = chunkText(text, 420), out = [], i = 0;
     function step(){
       if (i >= parts.length) return Promise.resolve(out.join(" "));
       var p = parts[i++];
@@ -617,82 +1436,43 @@
     return step();
   }
 
-  var queue = [], pumping = false;
-
-  function enqueue(text, from, to, manual){
-    var t = String(text || "").trim();
-    if (!t) return;
-    if (from === to) return;
-    queue.push({ text:t, from:from, to:to, manual:!!manual });
-    pump();
+  function renderTypeLangs(){
+    var chips = document.querySelectorAll(".typ");
+    for (var i = 0; i < chips.length; i++){
+      chips[i].setAttribute("aria-pressed", chips[i].getAttribute("data-lang") === S.typeLang ? "true" : "false");
+    }
   }
 
-  function pump(){
-    if (pumping || !queue.length) return;
-    var job = queue.shift();
-    pumping = true;
-    if (!job.manual) setState("busy", "번역 중");
-    setBusy(job.manual, true);
-    translateAll(job.text, job.from, job.to).then(function(res){
-      showResult(res, job.text, job.from, job.to);
-      pushHist({ q:job.text, a:res, from:job.from, to:job.to, at:Date.now() });
-      if (S.running) setState("live", "듣는 중"); else setState("off", "멈춤");
-    }).catch(function(err){
-      notice(err && err.kind === "quota"
-        ? "오늘 번역 한도를 넘었어요"
-        : "번역이 잠깐 안 됐어요.");
-      if (S.running) setState("live", "듣는 중"); else setState("off", "멈춤");
-    }).then(function(){
-      pumping = false;
-      setBusy(job.manual, false);
-      if (queue.length) pump();
-    });
-  }
+  (function bindTypeLangs(){
+    var chips = document.querySelectorAll(".typ");
+    for (var i = 0; i < chips.length; i++){
+      chips[i].addEventListener("click", function(){
+        var c = this.getAttribute("data-lang");
+        if (c){ S.typeLang = c; renderTypeLangs(); }
+      });
+    }
+    renderTypeLangs();
+  })();
 
-  function setBusy(manual, on){
-    if (!manual) return;
-    goEl.disabled = !!on;
-    goEl.textContent = on ? "통역 중…" : "통역";
-  }
-
-  /* ── 읽어 주기 ────────────────────────── */
-  function speak(text, lang){
-    if (!canSpeak || !text) return;
-    try {
-      window.speechSynthesis.cancel();
-      var u = new SpeechSynthesisUtterance(text);
-      u.lang = SPK[lang] || "en-US";
-      u.rate = 0.96;
-      var want = (SPK[lang] || "en").split("-")[0].toLowerCase();
-      var voices = window.speechSynthesis.getVoices() || [];
-      for (var i = 0; i < voices.length; i++){
-        if ((voices[i].lang || "").toLowerCase().indexOf(want) === 0){
-          u.voice = voices[i];
-          break;
-        }
-      }
-      window.speechSynthesis.speak(u);
-    } catch(e){}
-  }
-  if (canSpeak){
-    speakEl.addEventListener("click", function(){ speak(last.text, last.lang); });
-    try {
-      window.speechSynthesis.onvoiceschanged = function(){ window.speechSynthesis.getVoices(); };
-    } catch(e){}
-  }
-
-  autoEl.addEventListener("click", function(){
-    S.auto = !S.auto;
-    autoEl.setAttribute("aria-pressed", S.auto ? "true" : "false");
-    autoEl.textContent = S.auto ? "자동 읽기" : "자동 읽기 꺼짐";
-    try { localStorage.setItem(K_AUTO, S.auto ? "1" : "0"); } catch(e){}
-  });
-
-  /* ── 직접 입력 ────────────────────────── */
   function translateTyped(){
-    var v = qEl.value.trim();
+    var v = String(qEl.value || "").trim();
     if (!v){ qEl.focus(); return; }
-    enqueue(v, me(), them(), true);
+    var from = S.typeLang === "ko" ? "en" : "ko";
+    var to = S.typeLang === "ko" ? "ko" : S.typeLang;
+    goEl.disabled = true;
+    goEl.textContent = "번역 중…";
+    setHeard(v);
+    translateAll(v, from, to).then(function(res){
+      setOut(res);
+      showSpeak(res);
+      pushHist({ q: v, a: res, tag: (CODE[from] || "") + "→" + (CODE[to] || ""), at: Date.now() });
+      speak(res, to);
+    }).catch(function(err){
+      notice(err && err.kind === "quota" ? "오늘 번역 한도를 넘었어요" : "번역이 잠깐 안 됐어요.");
+    }).then(function(){
+      goEl.disabled = false;
+      goEl.textContent = "번역";
+    });
     qEl.value = "";
     try { qEl.blur(); } catch(e){}
   }
@@ -701,7 +1481,7 @@
   /* ── 최근 통역 ────────────────────────── */
   function readHist(){
     try {
-      var a = JSON.parse(localStorage.getItem(K_HIST) || "[]");
+      var a = JSON.parse(lsGet(K_HIST) || "[]");
       return Object.prototype.toString.call(a) === "[object Array]" ? a : [];
     } catch(e){ return []; }
   }
@@ -710,23 +1490,23 @@
     var a = readHist();
     a.unshift(item);
     a = a.slice(0, HIST_MAX);
-    try { localStorage.setItem(K_HIST, JSON.stringify(a)); } catch(e){}
+    lsSet(K_HIST, JSON.stringify(a));
     renderHist();
   }
 
   function renderHist(){
-    var items = readHist();
+    var items = readHist(), i;
     histEl.innerHTML = "";
     histEmpty.hidden = items.length > 0;
     histCount.textContent = items.length ? items.length + " / " + HIST_MAX : "";
-    for (var i = 0; i < items.length; i++){
+    for (i = 0; i < items.length; i++){
       (function(it){
         var b = document.createElement("button");
         b.className = "row";
         b.type = "button";
         var rc = document.createElement("span");
         rc.className = "rc";
-        rc.textContent = (CODE[it.from] || "") + "→" + (CODE[it.to] || "");
+        rc.textContent = it.tag || ((CODE[it.from] || "") + "→" + (CODE[it.to] || ""));
         var rq = document.createElement("p");
         rq.className = "rq";
         rq.textContent = it.q || "";
@@ -737,12 +1517,9 @@
         b.appendChild(rq);
         b.appendChild(ra);
         b.addEventListener("click", function(){
-          outEl.className = outClass(it.a, it.to);
-          outEl.textContent = it.a || "";
-          srcEl.textContent = it.q ? "“" + it.q + "”" : "";
-          last.text = it.a || "";
-          last.lang = it.to || "en";
-          if (canSpeak) speakEl.hidden = false;
+          setHeard(it.q || "");
+          setOut(it.a || "");
+          showSpeak(it.a || "");
           window.scrollTo({ top:0, behavior:"smooth" });
         });
         histEl.appendChild(b);
@@ -750,192 +1527,41 @@
     }
   }
 
-  /* ── 인식 ─────────────────────────────── */
-  function SRClass(){ return window.SpeechRecognition || window.webkitSpeechRecognition || null; }
-  function canHear(){ return !!SRClass(); }
-
-  function makeRec(){
-    var SR = SRClass();
-    var r = new SR();
-    r.continuous = true;
-    r.interimResults = true;
-    r.maxAlternatives = 1;
-    r.lang = SPK[me()];
-    r.onstart = function(){ fails = 0; if (S.running) setState("live", "듣는 중"); };
-    r.onresult = onResult;
-    r.onerror = onError;
-    r.onend = onEnd;
-    return r;
-  }
-
-  function onResult(ev){
-    var interim = "", finals = [], i, j;
-    var rs = ev && ev.results;
-    if (!rs) return;
-    var start = ev.resultIndex || 0;
-    for (i = start; i < rs.length; i++){
-      var res = rs[i];
-      if (!res || !res.length) continue;
-      var t = (res[0] && res[0].transcript) || "";
-      if (res.isFinal) finals.push(t.trim());
-      else interim += t;
-    }
-    if (finals.length){
-      for (j = 0; j < finals.length; j++){
-        if (finals[j]) enqueue(finals[j], me(), them(), false);
-      }
-      setHeard(interim ? interim : "", !!interim);
-    } else if (interim){
-      setHeard(interim, true);
-    }
-  }
-
-  function onError(ev){
-    var err = ev && ev.error;
-    if (err === "not-allowed" || err === "service-not-allowed"){
-      stopAll();
-      notice("마이크를 허용해야 통역을 들을 수 있어요. 주소창 옆 자물쇠에서 마이크를 켜 주세요.");
-      openType();
-      return;
-    }
-    if (err === "audio-capture"){
-      stopAll();
-      notice("마이크를 찾지 못했어요. 직접 입력을 써 주세요.");
-      openType();
-      return;
-    }
-    /* aborted · no-speech · network 는 onend 에서 이어 듣기 */
-  }
-
-  function onEnd(){
-    if (!S.running){ setState("off", "멈춤"); return; }
-    fails++;
-    var wait = fails > 3 ? 1400 : 280;
-    clearTimeout(restartT);
-    restartT = setTimeout(function(){
-      if (!S.running) return;
-      try {
-        if (!rec) rec = makeRec();
-        rec.lang = SPK[me()];
-        rec.start();
-      } catch(e){}
-    }, wait);
-  }
-
-  function restartRec(){
-    if (!rec) return;
-    try { rec.stop(); } catch(e){}
-  }
-
-  /* ── 시작 / 멈춤 ──────────────────────── */
-  function updateToggle(){
-    toggleEl.setAttribute("aria-pressed", S.running ? "true" : "false");
-    toggleEl.className = "main" + (S.running ? " on" : "");
-    toggleText.textContent = S.running ? "멈춤" : "시작";
-    $("togIcon").innerHTML = S.running
-      ? '<rect x="7" y="7" width="10" height="10" rx="2"/>'
-      : '<path d="M12 4a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V7a3 3 0 0 1 3-3z"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0"/><path d="M12 18v2.5"/>';
-  }
-
-  function withMic(cb){
-    var md = navigator.mediaDevices;
-    if (!md || !md.getUserMedia){ cb(true); return; }
-    md.getUserMedia({ audio:true }).then(function(st){
-      try {
-        var tr = st.getTracks ? st.getTracks() : [];
-        for (var i = 0; i < tr.length; i++) tr[i].stop();
-      } catch(e){}
-      cb(true);
-    }).catch(function(e){
-      var name = e && e.name;
-      if (name === "NotAllowedError" || name === "SecurityError" || name === "PermissionDeniedError"){
-        notice("마이크를 허용해 주세요. 주소창 옆 자물쇠에서 마이크를 켤 수 있어요.");
-        openType();
-        cb(false);
-      } else {
-        cb(true);   /* 마이크 장치 문제는 인식 쪽에서 다시 알려 준다 */
-      }
-    });
-  }
-
-  function start(){
-    if (S.running) return;
-    if (!canHear()){
-      notice("이 브라우저는 마이크 인식을 지원하지 않아요. 크롬에서 열어 주세요.");
-      openType();
-      return;
-    }
-    notice("");
-    var tok = ++startToken;
-    withMic(function(ok){
-      if (!ok || tok !== startToken || S.running) return;
-      S.running = true;
-      fails = 0;
-      updateToggle();
-      setState("busy", "켜는 중");
-      setHeard("", false);
-      try {
-        if (!rec) rec = makeRec();
-        rec.lang = SPK[me()];
-        rec.start();
-      } catch(e){}
-      requestWake();
-    });
-  }
-
-  function stopAll(){
-    S.running = false;
-    startToken++;
-    clearTimeout(restartT);
-    try { if (rec) rec.abort(); } catch(e){}
-    setState("off", "멈춤");
-    setHeard("", false);
-    updateToggle();
-    releaseWake();
-    try { if (canSpeak) window.speechSynthesis.cancel(); } catch(e){}
-  }
-
-  toggleEl.addEventListener("click", function(){
-    if (S.running) stopAll(); else start();
-  });
-
   /* ── 화면 켜짐 유지 ────────────────────── */
   function requestWake(){
     try {
       if (!("wakeLock" in navigator) || !navigator.wakeLock) return;
       navigator.wakeLock.request("screen").then(function(w){
-        wake = w;
-        try { w.addEventListener("release", function(){ wake = null; }); } catch(e){}
+        S.wake = w;
+        try { w.addEventListener("release", function(){ S.wake = null; }); } catch(e){}
       }).catch(function(){});
     } catch(e){}
   }
   function releaseWake(){
-    try { if (wake) wake.release(); } catch(e){}
-    wake = null;
+    try { if (S.wake) S.wake.release(); } catch(e){}
+    S.wake = null;
   }
   try {
     document.addEventListener("visibilitychange", function(){
-      if (document.visibilityState === "visible" && S.running && !wake) requestWake();
+      if (document.visibilityState === "visible" && S.want && !S.wake) requestWake();
     });
   } catch(e){}
 
   /* ── 시작 ────────────────────────────── */
-  try {
-    var savedThem = localStorage.getItem(K_THEM);
-    if (savedThem && CODE[savedThem]){ S.them = savedThem; if (savedThem !== "ko") S.foreign = savedThem; }
-    var savedAuto = localStorage.getItem(K_AUTO);
-    if (savedAuto === "0"){ S.auto = false; autoEl.setAttribute("aria-pressed", "false"); autoEl.textContent = "자동 읽기 꺼짐"; }
-  } catch(e){}
-
-  renderDir();
+  readStored();
+  renderKey();
+  renderMode();
   renderHist();
   updateToggle();
   setState("off", "멈춤");
-  setHeard("", false);
+  setHeard("");
+  setOut("");
+  showSpeak("");
 
-  if (!canHear()){
-    notice("이 브라우저는 마이크 인식을 지원하지 않아요. 크롬에서 열어 주세요.");
-    openType();
+  if (S.key) openKey(false);
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+    notice("이 브라우저에서는 마이크를 쓸 수 없어요. 안드로이드 크롬에서 열어 주세요. 직접 입력은 됩니다.");
   }
 })();
 </script>
