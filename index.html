@@ -1706,10 +1706,15 @@
     }).catch(function(e){
       if (tok !== S.token) return;
       S.want = false;
+      clearTimers();
+      S.sessText = "마이크 실패";
+      S.micState = "";
       updateToggle();
       setState("off", "멈춤");
       setHeard("");
       showCam();
+      renderMeter();
+      renderDiag();
       releaseWake();
       var name = (e && e.name) || "";
       if (S.mode === "camera" && /NotAllowed|Permission|NotFound|NotReadable|Overconstrained/i.test(name)){
