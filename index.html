@@ -1898,6 +1898,12 @@
     if (!t) return;
     /* 같은 문장이 두 경로(inputTranscription · 모델 글자 조각)로 겹처 오는 것을 막는다. */
     if (t === S.lastInT && Date.now() - (S.lastInAt || 0) < 6000) return;
+    /* 서버가 누적형(SMART)으로 보내는 경우 앞서 처리한 부분을 잘라 새 문장만 쓴다. */
+    var prev = S.lastInT || "";
+    if (prev && t.length > prev.length && t.indexOf(prev) === 0){
+      t = t.slice(prev.length).replace(/^[\s.,!?]+/, "").trim();
+      if (!t) return;
+    }
     S.lastInT = t; S.lastInAt = Date.now();
     S.gotInText = true;
     var idle = !S.trBusy && !(S.trQ && S.trQ.length);
