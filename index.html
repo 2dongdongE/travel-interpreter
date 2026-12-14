@@ -650,7 +650,7 @@
   var PV_DEBOUNCE = 260;   /* 부분 자막이 온 뒤 이만큼 지나면 부분 번역을 건다 */
   var PV_MIN_GAP = 1100;   /* 부분 번역 요청 사이 최소 간격 — 무료 한도(분당 요청)를 아낀다 */
   var PV_GROWTH = 4;       /* 새로 늘어난 글자가 이보다 적으면 건너뛴다 */
-  var PV_MAX = 6;          /* 한 문장에 보내는 부분 번역 최대 횟수 */
+  var PV_MAX = 8;          /* 한 문장에 보내는 부분 번역 최대 횟수 */
   var PV_RPM = 30;         /* 1분에 보내는 번역 요청(부분+확정) 합계 상한 — 넘으면 부분 번역만 쉽다 */
   var CHUNK_MAX = 64;      /* 확정 문장을 나눌 때 한 조각의 글자 수 */
   var CHUNK_N = 4;         /* 확정 문장을 나누는 최대 조각 수 */
@@ -681,7 +681,8 @@
     subOnly:true, pipe:"voice", subFail:false, gotInText:false, trQ:[], trBusy:false, trHist:[],
     lastInT:"", lastInAt:0, sessSub:false,
     lit:true, thinkOk:null, txN:0, trT:null,
-    pvT:null, pvAt:0, pvSent:"", pvCur:null, pvAcc:"", pvText:"", pvCount:0, pvPause:0, pvCool:0, pvN:0, reqT:[],
+    pvT:null, pvAt:0, pvSent:"", pvCur:null, pvAcc:"", pvText:"", pvTextQ:"", pvOk:false,
+    pvCount:0, pvPause:0, pvCool:0, pvN:0, reqT:[],
     sessText:"멈춤", msgType:"", diagOpen:true, hint:"",
     sentChunks:0, sentSec:0, recvBytes:0, level:0, peakSm:0,
     wsOpenedAt:0, liveAt:0, lastFrameAt:0, lastLoudAt:0, lastSendAt:0,
@@ -1976,6 +1977,7 @@
     S.lastInT = t; S.lastInAt = Date.now();
     S.gotInText = true;
     var idle = !S.trBusy && !(S.trQ && S.trQ.length);
+    var pvq = String(S.pvTextQ || ""), pvok = !!S.pvOk;
     pvNewUtt();                              /* 부분 번역은 여기서 마무리 — 확정 번역이 자리를 이어받는다 */
     if (idle){ S.seg.out = ""; if (!S.pvText) setOut(""); }
     S.seg.inp = t;
@@ -1984,7 +1986,32 @@
     setTurn("heard");
     /* 듣기 통역에서 내가 한국어로 말한 것은 넘기기(기존 동작과 같게). */
     if (S.mode === "listen" && /^ko/i.test(String(code || ""))) return;
+    /* 들리는 중에 이미 같은 말을 끝까지 번역해 두었다면 그 글자를 그대로 확정으로 쓴다.
+       (같은 문장을 두 번 번역하느라 기다리거나 한도를 쓰지 않게) */
+    if (pvq && pvok && S.pvText && !S.trBusy && sameWords(pvq, t)){
+      S.seg.out = S.pvText;
+      S.pvText = ""; S.pvTextQ = ""; S.pvOk = false;
+      S.gotOutText = true;
+      showOut();
+      showSpeak(S.seg.out);
+      setTurn("translate");
+      S.trHist.push({ q: t, a: S.seg.out });
+      while (S.trHist.length > 4) S.trHist.shift();
+      pushHist({ q: t, a: S.seg.out, tag: modeTag(), at: Date.now() });
+      return;
+    }
     queueTranslate(t, code);
+  }
+
+  /* 같은 말인지(대소문자·문장부호·공백 차이는 같은 것으로 본다) */
+  function normWords(t){
+    return String(t || "").toLowerCase()
+      .replace(/[.,!?;:'"()\[\]{}·…、。！？，；：「」『』\-–—]/g, " ")
+      .replace(/\s+/g, " ").trim();
+  }
+  function sameWords(a, b){
+    var x = normWords(a), y = normWords(b);
+    return !!x && x === y;
   }
 
   function appendOut(piece){
@@ -2217,6 +2244,7 @@
   function pvAbort(){
     var c = S.pvCur;
     S.pvCur = null;
+    S.pvOk = false;
     if (c && c.ctl){ try { c.ctl.abort(); } catch(e){} }
   }
 
@@ -2232,6 +2260,8 @@
   function pvClear(){
     pvNewUtt();
     S.pvText = "";
+    S.pvTextQ = "";
+    S.pvOk = false;
     S.pvAt = 0;
   }
 
@@ -2267,10 +2297,11 @@
     pvSend(t);
   }
 
-  function pvShow(text){
+  function pvShow(text, q){
     var t = tailText(text, 240);
     if (!t) return;
     S.pvText = text;
+    S.pvTextQ = String(q || "");
     setOut(t, true);
   }
 
@@ -2286,12 +2317,16 @@
     }
     S.pvCur = cur;
     S.pvAcc = "";
+    S.pvOk = false;
     translateStream({ q: text, code: "", cont: false, ctx: null, ctl: cur.ctl }, S.token, function(piece){
       if (S.pvCur !== cur || !S.want) return;          /* 늦게 도착한 앞 요청의 글자는 버린다 */
       S.pvAcc += piece;
-      pvShow(S.pvAcc);
+      pvShow(S.pvAcc, text);
     }, function(err){
-      if (S.pvCur === cur) S.pvCur = null;
+      if (S.pvCur === cur){
+        S.pvCur = null;
+        if (!err) S.pvOk = true;                       /* 끝까지 받은 번역만 확정으로 승격할 수 있다 */
+      }
       if (err && (err.status === 429 || err.status === 403 || err.kind === "quota")) pvHold(false);
     });
   }
