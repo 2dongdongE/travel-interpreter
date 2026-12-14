@@ -285,13 +285,31 @@
     background:var(--panel);
   }
 
+  /* 전광판: 글자가 길어지면 이 칸 자체가 스크롤된다.
+     flex 로 두면 내용이 넘칠 때 위쪽 절반이 스크롤로 닿지 않는 자리에 깔려
+     "새 줄이 안 따라 내려오는" 것처럼 보인다. 그래서 실제 글자는 block,
+     빈 자리 안내문(.ph)만 phbox 로 가운데 정렬한다. */
   .out{
-    display:flex;align-items:center;min-height:1.2em;max-height:52vh;overflow-y:auto;
+    display:block;min-height:1.2em;max-height:52vh;overflow-y:auto;
+    overflow-anchor:none;
     font-size:clamp(33px,9.6vw,58px);font-weight:800;line-height:1.17;
     letter-spacing:-.025em;color:var(--res);
     word-break:keep-all;overflow-wrap:anywhere;
     padding:6px 0 6px;
   }
+  .out.phbox{display:flex;align-items:center}
+  .outwrap{position:relative}
+  /* 위로 올려 지난 문장을 읽는 중에만 나타나는 '맨 아래로' */
+  .tobot{
+    position:absolute;right:6px;bottom:8px;
+    appearance:none;cursor:pointer;
+    display:inline-flex;align-items:center;gap:5px;
+    padding:6px 11px;border-radius:999px;border:1px solid var(--line-2);
+    background:var(--panel-2);color:var(--mint);
+    font-family:inherit;font-size:11.5px;font-weight:700;letter-spacing:0;
+    box-shadow:var(--shadow);
+  }
+  .tobot:active{transform:translateY(1px)}
   .out.s1{font-size:clamp(26px,7.4vw,44px)}
   .out.s2{font-size:clamp(21px,6vw,34px);font-weight:700}
   .out.cjk{word-break:normal;line-break:strict;overflow-wrap:break-word;letter-spacing:0}
@@ -549,7 +567,10 @@
 
       <div class="tear" aria-hidden="true"></div>
 
-      <div class="out" id="out" aria-live="polite"><span class="ph">통역한 말이 여기에 크게 나옵니다. 상대에게 화면을 보여 주세요.</span></div>
+      <div class="outwrap">
+        <div class="out phbox" id="out" aria-live="polite"><span class="ph">통역한 말이 여기에 크게 나옵니다. 상대에게 화면을 보여 주세요.</span></div>
+        <button class="tobot" id="toBottom" type="button" aria-label="맨 아래로" hidden>↓ 맨 아래로</button>
+      </div>
 
       <div class="brow">
         <button class="speak" id="speak" type="button" hidden>
@@ -697,6 +718,7 @@
   };
 
   var heardEl = $("heard"), outEl = $("out"), pairEl = $("pairLabel"), hintEl = $("modeHint");
+  var toBottomEl = $("toBottom");
   var stateEl = $("state"), stateText = $("stateText");
   var noticeEl = $("notice"), noticeTextEl = $("noticeText");
   var toggleEl = $("toggle"), toggleText = $("toggleText"), barHint = $("barHint");
@@ -1045,6 +1067,33 @@
   }
 
   var outShown = "", outCls = "";
+  /* 자동 스크롤: 사용자가 바닥(±OUT_NEAR px)에 있을 때만 새 줄을 따라 내려간다.
+     위로 올려 지난 문장을 읽는 중이면 화면을 그대로 두고 '맨 아래로'만 보여 준다. */
+  var OUT_NEAR = 48;
+  var outStick = true;
+
+  function outGap(){
+    return (outEl.scrollHeight || 0) - (outEl.scrollTop || 0) - (outEl.clientHeight || 0);
+  }
+  function outJump(show){
+    if (toBottomEl) toBottomEl.hidden = !show;
+  }
+  function outFollow(){
+    outStick = true;
+    try { outEl.scrollTop = outEl.scrollHeight || 0; } catch(e){}
+    outJump(false);
+  }
+  if (outEl && outEl.addEventListener){
+    outEl.addEventListener("scroll", function(){
+      var near = outGap() <= OUT_NEAR;
+      outStick = near;
+      outJump(!near);
+    });
+  }
+  if (toBottomEl && toBottomEl.addEventListener){
+    toBottomEl.addEventListener("click", function(){ outFollow(); });
+  }
+
   function setOut(text, prov){
     if (!text){
       outShown = ""; outCls = "";
@@ -1052,8 +1101,10 @@
       var s = document.createElement("span");
       s.className = "ph";
       s.textContent = emptyOut();
-      outEl.className = "out";
+      outEl.className = "out phbox";
       outEl.appendChild(s);
+      outStick = true;
+      outJump(false);
       return;
     }
     var cls = sizeClass(text) + (prov ? " prov" : "");
@@ -1061,11 +1112,13 @@
     outShown = text; outCls = cls;
     outEl.className = cls;
     outEl.textContent = text;
-    try { outEl.scrollTop = outEl.scrollHeight || 0; } catch(e){}
+    if (outStick) outFollow();          /* 바닥에 있었으면 새 줄까지 따라 내려간다 */
+    else outJump(true);                 /* 위에서 읽는 중이면 그 자리를 지킨다 */
   }
 
   /* 계속 이어지는 말에서 전광판 글씨가 너무 작아지지 않게 마지막 몇 문장만 보여 준다.
      기록에는 전문을 남긴다. */
+  var OUT_KEEP = 2000;   /* 내부 누적 상한: 한 턴이 끝없이 길어져도 메모리·렌더가 늘어지지 않게 */
   function tailText(t, max){
     t = String(t || "");
     if (t.length <= max) return t;
@@ -2026,6 +2079,7 @@
     S.pvText = "";        /* 확정 번역이 나오기 시작하면 부분 번역 자리를 넘겨받는다 */
     S.gotOutText = true;
     S.seg.out = (S.seg.out || "") + p;
+    if (S.seg.out.length > OUT_KEEP) S.seg.out = S.seg.out.slice(-OUT_KEEP);
     showOut();
     showSpeak(S.seg.out);
     setTurn("translate");
