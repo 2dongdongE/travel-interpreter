@@ -433,6 +433,12 @@
   function me(){ return S.them === "ko" ? S.foreign : "ko"; }
   function them(){ return S.them; }
 
+  function hintText(){
+    if (!canHear()) return "마이크 인식은 크롬에서 열어 주세요";
+    if (them() === "ko") return "상대 말을 듣고 한국어로 보여 줘요";
+    return "크롬에서 열면 말하는 대로 통역해요";
+  }
+
   function renderDir(){
     $("mineCode").textContent = CODE[me()] || "";
     $("theirCode").textContent = CODE[them()] || "";
@@ -446,6 +452,7 @@
     qEl.placeholder = me() === "ko" ? "여기에 쓰면 통역해요" : "Type here to translate";
 
     if (rec){ try { rec.lang = SPK[me()]; } catch(e){} }
+    barHint.textContent = hintText();
     if (S.running) restartRec();
     try { localStorage.setItem(K_THEM, S.them); } catch(e){}
   }
@@ -927,11 +934,8 @@
   setHeard("", false);
 
   if (!canHear()){
-    barHint.textContent = "마이크 인식은 크롬에서 열어 주세요";
     notice("이 브라우저는 마이크 인식을 지원하지 않아요. 크롬에서 열어 주세요.");
     openType();
-  } else if (S.them === "ko"){
-    barHint.textContent = "상대 말을 듣고 한국어로 보여 줘요";
   }
 })();
 </script>
