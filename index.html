@@ -250,8 +250,22 @@
   .camwrap{
     position:relative;margin:2px 0 10px;border-radius:12px;overflow:hidden;
     background:#000;aspect-ratio:4/3;max-height:44vh;
+    touch-action:manipulation;-webkit-user-select:none;user-select:none;
   }
   .camwrap video{display:block;width:100%;height:100%;object-fit:cover;background:#000}
+  .camfocus{
+    position:absolute;left:50%;top:50%;width:56px;height:56px;margin:-28px 0 0 -28px;
+    border:2px solid var(--amber);border-radius:8px;pointer-events:none;
+    box-shadow:0 0 0 1px rgba(0,0,0,.5),0 0 10px rgba(0,0,0,.22);
+    opacity:0;transform:scale(1.4);transition:opacity .2s ease,transform .2s ease;
+  }
+  .camfocus.on{opacity:1;transform:scale(1)}
+  .camzoom{
+    position:absolute;right:8px;bottom:8px;appearance:none;
+    border:1px solid rgba(255,255,255,.3);background:rgba(0,0,0,.58);color:#fff;
+    font-family:inherit;font-size:10.5px;letter-spacing:.02em;
+    padding:5px 8px;border-radius:7px;cursor:pointer;
+  }
   .camtag{
     position:absolute;left:8px;top:8px;
     font-family:'Barlow Condensed',Pretendard,sans-serif;font-size:10.5px;
@@ -561,6 +575,8 @@
       <div class="camwrap" id="camWrap" hidden>
         <video id="cam" autoplay playsinline muted></video>
         <span class="camtag">후면 카메라</span>
+        <b class="camfocus" id="camFocus" hidden aria-hidden="true"></b>
+        <button class="camzoom" id="camZoom" type="button" hidden>확대 끄기</button>
       </div>
 
       <div class="heard" id="heard"><span class="ph">아래 시작을 누르고 말해 주세요</span></div>
@@ -604,6 +620,7 @@
           <span id="dCtx">마이크 —</span>
           <span id="dRs">리샘플 —</span>
           <span id="dFlow">턴 대기 · 부분자막 — · VAD 350ms</span>
+          <span id="dFocus">초점 —</span>
         </div>
         <p class="dhint" id="diagHint" hidden></p>
         <button class="dmic2" id="micMode" type="button" aria-pressed="false">스피커 소리도 받기: 꺼짐</button>
@@ -631,7 +648,7 @@
           <li><b>듣기 통역</b>: 시작을 누르고 상대에게 들려주면, 무슨 말이든 1~2초 만에 한국어 음성과 자막으로 나옵니다. 내가 한국어로 말하면 조용히 넘깁니다.</li>
           <li><b>자막만 보기</b>: 기본으로 켜져 있어 번역 음성 없이 글자만 띄웁니다. 유튜브·강의를 조용히 따라갈 때 쓰고, 끄면 음성도 함께 나옵니다. 카메라 AI 는 그대로 음성으로 답합니다.</li>
           <li><b>양방향 대화</b>: 서로 번갈아 말해도 알아서 언어를 가려 통역합니다. 상대 언어를 골라 두면 더 정확합니다.</li>
-          <li><b>카메라 AI</b>: 후면 카메라로 메뉴판·간판을 비추고 한국어로 물어보면 화면을 보고 답해 줍니다.</li>
+          <li><b>카메라 AI</b>: 후면 카메라로 메뉴판·간판을 비추고 한국어로 물어보면 화면을 보고 답해 줍니다. 글자가 잘 안 보이면 <b>화면을 두드리세요</b> — 그곳에 초점이 맞고, 터치 초점이 없는 폰에서는 그곳을 확대해 보냅니다.</li>
           <li>키는 위 <b>키 없음</b> 배지를 눌러 넣습니다. 무료 등급 키로도 되고, 이 폰 브라우저에만 남습니다.</li>
           <li>키가 없거나 마이크를 못 쓸 때는 <b>직접 입력</b>으로 짧은 문장을 번역할 수 있습니다.</li>
         </ol>
@@ -703,6 +720,8 @@
     inCtx:null, outCtx:null, srcNode:null, inNode:null, gainNode:null, inRate:16000,
     raw:[], head:0, nextStart:0, srcs:[], micOn:false,
     videoT:0, canvas:null, camCtx2d:null,
+    camFocus:"off", camZoomAt:null, camHi:false, camZoomWarned:false,
+    camDotT:0, camHideT:0, camBackT:0,
     seg:{inp:"", out:""}, interim:"", turnClosed:false, last:{text:"", lang:"ko"}, lastError:"",
     part:"", inmid:"", cmText:"", partSeen:false, turn:"idle",
     endSent:false, speechMs:0, silenceMs:0, endSignals:0,
@@ -729,13 +748,14 @@
   var keyBadge = $("keyBadge"), keyBadgeText = $("keyBadgeText");
   var keyPanel = $("keyPanel"), keyInput = $("keyInput"), keyEye = $("keyEye"), ctaKey = $("ctaKey");
   var camWrap = $("camWrap"), camEl = $("cam");
+  var camFocusDot = $("camFocus"), camZoomEl = $("camZoom");
   var talkLangs = $("talkLangs"), typeLangs = $("typeLangs");
   var speakEl = $("speak");
   var qEl = $("q"), goEl = $("go");
   var histEl = $("hist"), histEmpty = $("histEmpty"), histCount = $("histCount");
   var micBar = $("micBar"), micVal = $("micVal"), diagBody = $("diagBody"), diagToggle = $("diagToggle");
   var dSent = $("dSent"), dPath = $("dPath"), dSess = $("dSess"), dMsg = $("dMsg"), dRecv = $("dRecv"), dCtxEl = $("dCtx");
-  var dCps = $("dCps"), dRs = $("dRs"), dFlow = $("dFlow");
+  var dCps = $("dCps"), dRs = $("dRs"), dFlow = $("dFlow"), dFocusEl = $("dFocus");
   var diagHint = $("diagHint"), micModeEl = $("micMode");
   var dOutEl = $("dOut");
   var dRx = $("dRx");
@@ -888,6 +908,7 @@
     dRecv.textContent = "받은 소리 " + fmtBytes(S.recvBytes);
     dCtxEl.textContent = "마이크 " + micStateText() + (micRateText() ? " " + micRateText() : "");
     if (dRs) dRs.textContent = resampledText();
+    if (dFocusEl) dFocusEl.textContent = camFocusText();
   }
   function showHint(t){
     S.hint = String(t || "");
@@ -1268,7 +1289,7 @@
       hintEl.textContent = "말하는 언어를 알아서 가려요";
       barHint.textContent = "시작하고 서로 번갈아 말해 보세요";
     } else {
-      hintEl.textContent = "화면을 비추고 물어보세요";
+      hintEl.textContent = "화면을 두드리면 그곳에 초점";
       barHint.textContent = "카메라를 비추고 한국어로 물어보세요";
     }
     if (!S.want){ setHeard(""); setOut(""); }
@@ -1608,7 +1629,7 @@
 
   function snapFrame(){
     if (!S.want || !S.wsOk || S.mode !== "camera") return;
-    var c2 = S.camCtx2d, vw, vh, w, h;
+    var c2 = S.camCtx2d, vw, vh, w, h, q = 0.6, cr, sw, sh, sx, sy, sc2;
     try {
       vw = camEl.videoWidth || 640;
       vh = camEl.videoHeight || 480;
@@ -1618,12 +1639,28 @@
         c2 = S.camCtx2d;
       }
       if (!c2) return;
-      var scale = Math.min(1, 640 / Math.max(vw, vh));
-      w = Math.max(2, Math.round(vw * scale));
-      h = Math.max(2, Math.round(vh * scale));
-      S.canvas.width = w; S.canvas.height = h;
-      c2.drawImage(camEl, 0, 0, w, h);
-      var url = S.canvas.toDataURL("image/jpeg", 0.6);
+      var maxDim = S.camHi ? CAM_HI_MAX : 640;
+      cr = camCropBox();
+      if (cr){
+        /* 폴백 확대: 두드린 곳을 중심으로 잘라 내 그 부분만 보낸다. 잘린 값 그대로(최대 960)라
+           640 으로 줄일 때보다 글자가 훨씬 크게 보인다. */
+        sx = Math.round(cr.x0 * vw); sy = Math.round(cr.y0 * vh);
+        sw = Math.max(2, Math.round(cr.w * vw)); sh = Math.max(2, Math.round(cr.h * vh));
+        sc2 = Math.min(1, maxDim / Math.max(sw, sh));
+        w = Math.max(2, Math.round(sw * sc2));
+        h = Math.max(2, Math.round(sh * sc2));
+        S.canvas.width = w; S.canvas.height = h;
+        c2.drawImage(camEl, sx, sy, sw, sh, 0, 0, w, h);
+        q = 0.7;
+      } else {
+        var scale = Math.min(1, maxDim / Math.max(vw, vh));
+        w = Math.max(2, Math.round(vw * scale));
+        h = Math.max(2, Math.round(vh * scale));
+        S.canvas.width = w; S.canvas.height = h;
+        c2.drawImage(camEl, 0, 0, w, h);
+        if (S.camHi) q = 0.7;
+      }
+      var url = S.canvas.toDataURL("image/jpeg", q);
       var k = url.indexOf(",");
       if (k < 0) return;
       send({ realtimeInput: { video: { mimeType: "image/jpeg", data: url.slice(k + 1) } } });
@@ -1637,6 +1674,162 @@
   }
   function stopVideo(){
     if (S.videoT){ clearInterval(S.videoT); S.videoT = 0; }
+  }
+
+  /* ── 카메라 터치 초점 ──────────────────
+     폰 기본 카메라처럼 프리뷰를 두드린 곳에 초점을 맞춘다. 초점 API(focusMode·pointsOfInterest)가
+     없는 폰이 많으므로, 그때는 두드린 지점을 중심으로 잘라 확대한 프레임을 보낸다(가리킨 것을 크게). */
+  var CAM_CROP = 0.62;      /* 폴백 확대: 화면의 이 비율만큼 잘라 낸다 */
+  var CAM_FOCUS_MS = 600;   /* 노란 사각형이 머무는 시간 */
+  var CAM_HIDE_MS = 1200;   /* 서서히 사라진 뒤 숨기는 시간 */
+  var CAM_BACK_MS = 4000;   /* 한 번 맞춘 뒤 연속 초점으로 돌아가는 시간 */
+  var CAM_HI_MAX = 960;     /* 두드린 뒤 캡처 긴 변(그 전엔 640) */
+
+  function camClamp(v, a, b){ return v < a ? a : (v > b ? b : v); }
+
+  function camTrack(){
+    try {
+      if (!S.camStream || !S.camStream.getVideoTracks) return null;
+      var t = S.camStream.getVideoTracks() || [];
+      return t.length ? t[0] : null;
+    } catch(e){ return null; }
+  }
+
+  function camFocusModes(){
+    var tr = camTrack(), c = null, m;
+    try { c = (tr && tr.getCapabilities) ? tr.getCapabilities() : null; } catch(e){ c = null; }
+    m = c && c.focusMode;
+    return (m && m.length) ? m : [];
+  }
+
+  function camHasFocus(){
+    return camFocusModes().indexOf("single-shot") >= 0;
+  }
+
+  /* advanced 는 기기가 모르는 항목을 조용히 버리므로, 지원 안 하는 폰에서도 오류 없이 지나간다. */
+  function camConstrain(adv){
+    var tr = camTrack();
+    if (!tr || !tr.applyConstraints || !adv) return false;
+    try {
+      var p = tr.applyConstraints({ advanced: [adv] });
+      if (p && p.catch) p.catch(function(){});
+      return true;
+    } catch(e){ return false; }
+  }
+
+  function camTryContinuous(){ camConstrain({ focusMode: "continuous" }); }
+
+  /* 프리뷰는 object-fit:cover 라 화면에 보이는 영역과 센서 영상이 다르다.
+     두드린 자리를 센서 기준 0~1 좌표로 옮긴다(잘려 나간 가장자리를 보정). */
+  function camNormPoint(clientX, clientY){
+    var r = null, vw, vh, rw, rh, sc, dw, dh, ox, oy, nx, ny, left = 0, top = 0;
+    try { r = camEl.getBoundingClientRect(); } catch(e){ r = null; }
+    if (!r || !r.width || !r.height){ try { r = camWrap.getBoundingClientRect(); } catch(e){ r = null; } }
+    vw = camEl.videoWidth || 640;
+    vh = camEl.videoHeight || 480;
+    rw = (r && r.width) || vw;
+    rh = (r && r.height) || vh;
+    if (r){ left = r.left || 0; top = r.top || 0; }
+    sc = Math.max(rw / vw, rh / vh);          /* cover */
+    dw = vw * sc; dh = vh * sc;
+    ox = (rw - dw) / 2; oy = (rh - dh) / 2;   /* 남는 쪽은 음수 = 잘려 나간 부분 */
+    nx = (Number(clientX) - left - ox) / dw;
+    ny = (Number(clientY) - top - oy) / dh;
+    if (!isFinite(nx)) nx = 0.5;
+    if (!isFinite(ny)) ny = 0.5;
+    return { x: camClamp(nx, 0, 1), y: camClamp(ny, 0, 1) };
+  }
+
+  /* 폴백 확대는 두드린 지점을 중심으로 한 정사각 비율 창(원본 비율 유지)을 잘라 낸다. */
+  function camCropBox(){
+    var a = S.camZoomAt, w = CAM_CROP;
+    if (!a) return null;
+    return { x0: camClamp(a.x - w / 2, 0, 1 - w), y0: camClamp(a.y - w / 2, 0, 1 - w), w: w, h: w };
+  }
+
+  function camMark(clientX, clientY){
+    var r = null, x, y;
+    if (!camFocusDot) return;
+    try { r = camEl.getBoundingClientRect(); } catch(e){ r = null; }
+    x = Number(clientX) - ((r && r.left) || 0);
+    y = Number(clientY) - ((r && r.top) || 0);
+    if (!isFinite(x)) x = 0;
+    if (!isFinite(y)) y = 0;
+    camFocusDot.style.left = Math.round(x) + "px";
+    camFocusDot.style.top = Math.round(y) + "px";
+    camFocusDot.className = "camfocus on";
+    camFocusDot.hidden = false;
+    clearTimeout(S.camDotT);
+    clearTimeout(S.camHideT);
+    S.camDotT = setTimeout(function(){ if (camFocusDot) camFocusDot.className = "camfocus"; }, CAM_FOCUS_MS);
+    S.camHideT = setTimeout(function(){ if (camFocusDot && camFocusDot.className.indexOf("on") < 0) camFocusDot.hidden = true; }, CAM_HIDE_MS);
+  }
+
+  function camShowZoom(on){
+    if (camZoomEl) camZoomEl.hidden = !on;
+  }
+
+  function camHideDot(){
+    clearTimeout(S.camDotT); clearTimeout(S.camHideT); clearTimeout(S.camBackT);
+    S.camDotT = 0; S.camHideT = 0; S.camBackT = 0;
+    if (camFocusDot){ camFocusDot.className = "camfocus"; camFocusDot.hidden = true; }
+    camShowZoom(false);
+  }
+
+  function camResetZoom(){
+    S.camZoomAt = null;
+    if (S.camFocus === "zoom") S.camFocus = "auto";
+    camShowZoom(false);
+    renderDiag();
+    snapFrame();
+  }
+
+  function camTap(clientX, clientY){
+    if (S.mode !== "camera" || !S.camStream) return;
+    var p = camNormPoint(clientX, clientY);
+    camMark(clientX, clientY);
+    S.camHi = true;                      /* 두드린 뒤엔 960px 로 또렷하게 */
+    if (camHasFocus()){
+      S.camFocus = "single";
+      camConstrain({ focusMode: "single-shot", pointsOfInterest: [{ x: p.x, y: p.y }] });
+      clearTimeout(S.camBackT);
+      S.camBackT = setTimeout(function(){
+        camTryContinuous();
+        if (S.camFocus === "single") S.camFocus = "auto";
+        renderDiag();
+      }, CAM_BACK_MS);
+    } else {
+      S.camFocus = "zoom";
+      S.camZoomAt = p;
+      camShowZoom(true);
+      if (!S.camZoomWarned){
+        S.camZoomWarned = true;
+        notice("이 기기는 터치 초점을 지원하지 않아요. 두드린 곳을 중심으로 확대해서 보여 줄게요.");
+      }
+    }
+    renderDiag();
+    snapFrame();
+  }
+
+  function camFocusText(){
+    if (S.mode !== "camera" || !S.want || !S.camStream) return "초점 —";
+    if (S.camZoomAt) return "초점 미지원 · 확대 중";
+    if (!camHasFocus()) return "초점 미지원 · 두드리면 확대";
+    if (S.camFocus === "single") return "초점 두드림 · 4초 뒤 자동";
+    return "초점 자동 · 두드리면 맞춤";
+  }
+
+  if (camEl && camEl.addEventListener){
+    camEl.addEventListener("pointerdown", function(ev){
+      if (!ev) return;
+      camTap(ev.clientX, ev.clientY);
+    });
+  }
+  if (camZoomEl && camZoomEl.addEventListener){
+    camZoomEl.addEventListener("click", function(ev){
+      if (ev && ev.stopPropagation) ev.stopPropagation();
+      camResetZoom();
+    });
   }
 
   /* ── 세션 설정 ────────────────────────── */
@@ -2754,6 +2947,8 @@
     S.lastInT = ""; S.lastInAt = 0;
     S.txN = 0; S.pvN = 0; S.pvPause = 0; S.pvCool = 0; S.reqT = []; S.echoN = 0; S.cuts = 0;
     S.rxN = 0; S.trErr = 0;
+    S.camFocus = "off"; S.camZoomAt = null; S.camHi = false; S.camZoomWarned = false;
+    camHideDot();
     clearTimeout(S.trT); S.trT = null;
     pvClear();
     renderMeter(); showHint(""); renderDiag();
@@ -2789,6 +2984,7 @@
         S.camStream = st;
         attachCam(st);
         showCam();
+        camTryContinuous();          /* 기본은 연속 초점으로 잡아 둔다 */
       }
       startMic(st);
       openSession(tok);
@@ -2831,6 +3027,8 @@
     stopTracks(S.stream);
     S.stream = null;
     S.camStream = null;
+    S.camFocus = "off"; S.camZoomAt = null; S.camHi = false; S.camZoomWarned = false;
+    camHideDot();
     try { camEl.srcObject = null; } catch(e){}
     showCam();
     teardownAudio();
