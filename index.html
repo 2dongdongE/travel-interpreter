@@ -554,7 +554,7 @@
     inCtx:null, outCtx:null, srcNode:null, inNode:null, gainNode:null, inRate:16000,
     raw:[], head:0, nextStart:0, srcs:[], micOn:false,
     videoT:0, canvas:null, camCtx2d:null,
-    seg:{inp:"", out:""}, interim:"", turnClosed:false, last:{text:"", lang:"ko"},
+    seg:{inp:"", out:""}, interim:"", turnClosed:false, last:{text:"", lang:"ko"}, lastError:"",
     reconnectT:null, watchT:null, wake:null, noticeT:null, keyPanelOpen:false
   };
 
@@ -1084,14 +1084,38 @@
   function closeLooksFatal(code, reason){
     var r = String(reason || "");
     if (code === 4401 || code === 4403) return r || "키를 확인해 주세요";
-    if (/API[_ ]?KEY|api key|invalid|API key not valid|permission|unauthorized|quota|RESOURCE_EXHAUSTED/i.test(r)) return r;
+    if (/API[_ ]?KEY|api key|invalid|permission|unauthorized|forbidden|quota|RESOURCE_EXHAUSTED/i.test(r)) return r;
     return "";
+  }
+
+  function fatalText(reason){
+    var r = String(reason || "");
+    if (/API key not valid|API_KEY_INVALID|invalid api key|API key expired/i.test(r)){
+      return "키가 올바르지 않아요. AI Studio에서 받은 키를 다시 복사해 붙여 넣어 주세요.";
+    }
+    if (/quota|RESOURCE_EXHAUSTED|exceeded|limit/i.test(r)){
+      return "무료 사용 한도를 넘었어요. 잠시 뒤 다시 해 보거나 결제 등급 키로 바꿔 주세요.";
+    }
+    if (/permission|PERMISSION_DENIED|forbidden|unauthorized|403/i.test(r)){
+      return "이 키로는 라이브 API를 쓸 수 없어요. AI Studio에서 키와 사용 설정을 확인해 주세요.";
+    }
+    return "연결에 문제가 생겼어요." + (r ? " (" + r + ")" : "");
   }
 
   function handleMessage(msg){
     if (!msg) return;
 
+    if (msg.error){
+      var em = String(msg.error.message || "");
+      S.lastError = em;
+      if (/API[_ ]?KEY|quota|PERMISSION|INVALID_ARGUMENT|RESOURCE_EXHAUSTED|FORBIDDEN|unauthorized/i.test(em)){
+        stop(fatalText(em));
+      }
+      return;
+    }
+
     if (msg.setupComplete){
+      S.lastError = "";
       S.wsOk = true;
       S.attempt = 0;
       setState("live", liveLabel());
@@ -1209,12 +1233,13 @@
       var reason = (ev && ev.reason) || "";
       var fatal = closeLooksFatal(code, reason);
       if (fatal){
-        stop("키나 사용 한도를 확인해 주세요. " + (reason ? "(" + reason + ")" : ""));
+        stop(fatalText(reason));
         return;
       }
       S.attempt++;
       if (!wasLive && S.attempt >= 3){
-        stop("연결이 되지 않아요. 키가 맞는지, 무료 등급 한도가 남았는지 확인한 뒤 다시 시작해 주세요.");
+        stop(S.lastError ? fatalText(S.lastError)
+          : "연결이 되지 않아요. 키가 맞는지, 무료 등급 한도가 남았는지 확인한 뒤 다시 시작해 주세요.");
         return;
       }
       if (wasLive && S.attempt >= 8){
