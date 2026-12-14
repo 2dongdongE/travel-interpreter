@@ -713,7 +713,7 @@
     sessText:"멈춤", msgType:"", diagOpen:true, hint:"",
     sentChunks:0, sentSec:0, recvBytes:0, level:0, peakSm:0,
     wsOpenedAt:0, liveAt:0, lastFrameAt:0, lastLoudAt:0, lastSendAt:0,
-    gotAudio:false, gotOutText:false, autoSwitched:false,
+    gotAudio:false, gotOutText:false, autoSwitched:false, echoN:0, cuts:0,
     measRate:0, effRate:0, mRateT:0, mRateN:0, cpsT:0, cpsN:0, cps:0, rebuildMic:null
   };
 
@@ -902,6 +902,8 @@
     var vad = S.vadOff ? "VAD 기본값" : ("VAD " + (S.vadMs || 350) + "ms");
     dFlow.textContent = "턴 " + turnName() + " · " + part + " · " + vad +
       (S.endSignals ? " · 끊기신호 " + S.endSignals + "번" : "") +
+      (S.echoN ? " · 자기소리 " + S.echoN + "번" : "") +
+      (S.cuts ? " · 응답끊김 " + S.cuts + "번" : "") +
       (S.txN ? " · 번역 " + S.txN + (S.pvN ? "(부분 " + S.pvN + ")" : "") : "");
   }
   function setTurn(t){
@@ -1842,9 +1844,11 @@
     }
     if (hadAudio) setTurn("translate");
 
-    if (sc.interrupted) stopPlayback();
+    if (sc.interrupted){ S.cuts = (S.cuts || 0) + 1; stopPlayback(); }
 
     if (sc.inputTranscription && sc.inputTranscription.text){
+      /* 진단: 들린 말이 방금 모델이 한 말과 같으면 폰 스피커 소리를 마이크가 다시 먹은 것(=자기 목소리). */
+      if (!textPipe() && echoBack(sc.inputTranscription.text)){ S.echoN = (S.echoN || 0) + 1; updateFlow(); }
       if (textPipe()) onSubtitleIn(sc.inputTranscription.text, sc.inputTranscription.languageCode);
       else pushTrans("in", sc.inputTranscription.text);
     }
@@ -2062,6 +2066,13 @@
       return;
     }
     queueTranslate(t, code);
+  }
+
+  /* 진단용: 들린 말이 방금 모델이 한 말과 같으면 자기 스피커 소리를 다시 들은 것(에코)으로 본다. */
+  function echoBack(t){
+    var x = normWords(t), y = normWords(S.seg.out || "");
+    if (!x || x.length < 6 || !y) return false;
+    return y.indexOf(x) >= 0 || x.indexOf(y) >= 0;
   }
 
   /* 같은 말인지(대소문자·문장부호·공백 차이는 같은 것으로 본다) */
@@ -2618,7 +2629,7 @@
     S.sessSub = subtitleOn();
     S.subFail = false; S.trQ = []; S.trBusy = false; S.trHist = []; S.gotInText = false;
     S.lastInT = ""; S.lastInAt = 0;
-    S.txN = 0; S.pvN = 0; S.pvPause = 0; S.pvCool = 0; S.reqT = [];
+    S.txN = 0; S.pvN = 0; S.pvPause = 0; S.pvCool = 0; S.reqT = []; S.echoN = 0; S.cuts = 0;
     clearTimeout(S.trT); S.trT = null;
     pvClear();
     renderMeter(); showHint(""); renderDiag();
