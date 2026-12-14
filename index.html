@@ -617,6 +617,7 @@
           <span id="dRx">응답 0건 · 번역 0건</span>
           <span id="dRecv">받은 소리 0B</span>
           <span id="dOut">출력 음성</span>
+          <span id="dAudio">소리 —</span>
           <span id="dCtx">마이크 —</span>
           <span id="dRs">리샘플 —</span>
           <span id="dFlow">턴 대기 · 부분자막 — · VAD 350ms</span>
@@ -648,7 +649,7 @@
           <li><b>듣기 통역</b>: 시작을 누르고 상대에게 들려주면, 무슨 말이든 1~2초 만에 한국어 음성과 자막으로 나옵니다. 내가 한국어로 말하면 조용히 넘깁니다.</li>
           <li><b>자막만 보기</b>: 기본으로 켜져 있어 번역 음성 없이 글자만 띄웁니다. 유튜브·강의를 조용히 따라갈 때 쓰고, 끄면 음성도 함께 나옵니다. 카메라 AI 는 그대로 음성으로 답합니다.</li>
           <li><b>양방향 대화</b>: 서로 번갈아 말해도 알아서 언어를 가려 통역합니다. 상대 언어를 골라 두면 더 정확합니다.</li>
-          <li><b>카메라 AI</b>: 후면 카메라로 메뉴판·간판을 비추고 한국어로 물어보면 화면을 보고 답해 줍니다. 글자가 잘 안 보이면 <b>화면을 두드리세요</b> — 그곳을 잘라 확대해 보내고(다시 두드리면 더 크게, 55% → 40%), 초점을 지원하는 폰이면 그곳에 초점도 맞춥니다.</li>
+          <li><b>카메라 AI</b>: 후면 카메라로 메뉴판·간판을 비추고 한국어로 물어보면 화면을 보고 답해 줍니다. 답은 <b>소리로</b> 들려주고, 폰에서 모델 소리가 안 나면 화면 글자를 대신 읽어 줍니다. 글자가 잘 안 보이면 <b>화면을 두드리세요</b> — 그곳을 잘라 확대해 보내고(다시 두드리면 더 크게, 55% → 40%), 초점을 지원하는 폰이면 그곳에 초점도 맞춥니다.</li>
           <li>키는 위 <b>키 없음</b> 배지를 눌러 넣습니다. 무료 등급 키로도 되고, 이 폰 브라우저에만 남습니다.</li>
           <li>키가 없거나 마이크를 못 쓸 때는 <b>직접 입력</b>으로 짧은 문장을 번역할 수 있습니다.</li>
         </ol>
@@ -763,6 +764,8 @@
     sentChunks:0, sentSec:0, recvBytes:0, level:0, peakSm:0,
     wsOpenedAt:0, liveAt:0, lastFrameAt:0, lastLoudAt:0, lastSendAt:0,
     gotAudio:false, gotOutText:false, autoSwitched:false, echoN:0, cuts:0,
+    /* 카메라 소리 진단: 받은 오디오 조각 · 실제로 낸 조각 · 이번 턴에 냈는지 · 읽어 준 횟수 */
+    rxAudio:0, playAudio:0, turnAudio:false, sayN:0, sayText:"", sayT:null, sayAt:0,
     measRate:0, effRate:0, mRateT:0, mRateN:0, cpsT:0, cpsN:0, cps:0, rebuildMic:null
   };
 
@@ -784,6 +787,7 @@
   var dCps = $("dCps"), dRs = $("dRs"), dFlow = $("dFlow"), dFocusEl = $("dFocus");
   var diagHint = $("diagHint"), micModeEl = $("micMode");
   var dOutEl = $("dOut");
+  var dAudioEl = $("dAudio");
   var dRx = $("dRx");
   var subOnlyEl = $("subOnly"), subOnlyText = $("subOnlyText"), subRowEl = $("subRow");
   var litOnEl = $("litOn"), litOnText = $("litOnText");
@@ -922,6 +926,7 @@
   function renderDiag(){
     if (updateFlow) updateFlow();
     if (dOutEl) dOutEl.textContent = outModeText();
+    if (dAudioEl) dAudioEl.textContent = audioDiagText();
     if (!dSent) return;
     dSent.textContent = "보낸 소리 " + fmtSec(S.sentSec) + "초";
     if (dCps) dCps.textContent = "보내기 " + (S.cps || 0) + "청크/초";
@@ -979,6 +984,8 @@
     var t = Date.now(), h = "";
     if (t - (S.lastFrameAt || 0) > 700){ S.peakSm = 0; S.level = 0; renderMeter(); }
     if (S.inCtx && S.inCtx.state === "suspended" && S.inCtx.resume){ try { S.inCtx.resume(); } catch(e){} }
+    /* 출력 컨텍스트도 같은 이유로 멈출 수 있다(예전엔 마이크 것만 깨웠다). */
+    if (S.outCtx && S.outCtx.state && S.outCtx.state !== "running") wakeOut();
     if (!S.cpsT){ S.cpsT = t; S.cpsN = 0; }
     if (t - S.cpsT >= 900){
       S.cps = Math.round(S.cpsN * 1000 / (t - S.cpsT));
@@ -1605,14 +1612,51 @@
     return true;
   }
 
-  /* ── 오디오: 재생 ─────────────────────── */
+  /* ── 오디오: 재생 ───────────────────────
+     안드로이드 크롬은 손짓 밖에서 만들었거나 카메라·마이크 권한 창을 거친 AudioContext 를
+     suspended 로 멈춰 두기도 한다. 그 상태에서는 버퍼를 걸어도 소리가 나지 않는데
+     (서버가 보낸 소리와 outputTranscription 글자는 그대로 오므로 "글씨만 나오는" 증상이 된다)
+     예전 코드에는 이 출력 컨텍스트를 다시 깨우는 곳이 한 군데도 없었다. */
+  function outStateText(){
+    if (!S.outCtx) return "없음";
+    var st = S.outCtx.state || "";
+    if (st === "running") return "ok";
+    if (st === "suspended") return "멈춤";
+    if (st === "closed") return "닫힘";
+    return st || "—";
+  }
+
+  /* 출력 컨텍스트를 살려 본다. 손짓 안에서 부르면 안드로이드에서도 확실히 풀린다. */
+  function wakeOut(){
+    if (!S.outCtx) return false;
+    if (S.outCtx.state === "running") return true;
+    if (S.outCtx.state === "closed") return false;
+    if (S.outCtx.resume){
+      try {
+        var p = S.outCtx.resume();
+        if (p && typeof p.catch === "function") p.catch(function(){});
+      } catch(e){}
+    }
+    return S.outCtx.state === "running";
+  }
+
   function initOut(){
-    if (S.outCtx) return;
+    if (S.outCtx && S.outCtx.state === "closed") S.outCtx = null;
+    if (S.outCtx) { wakeOut(); return; }
     var AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     try { S.outCtx = new AC(); } catch(e){ S.outCtx = null; return; }
-    if (S.outCtx.state === "suspended" && S.outCtx.resume){ try { S.outCtx.resume(); } catch(e){} }
+    wakeOut();
     S.nextStart = 0;
+  }
+
+  /* 진단 한 줄: 이번 세션에 모델 소리가 몇 조각 왔고 몇 조각을 실제로 냈는지 + 출력 상태. */
+  function audioDiagText(){
+    if (!S.want) return "소리 —";
+    if (!audioPlays()) return "소리 자막 전용(음성 끔)";
+    var t = "오디오 받음 " + (S.rxAudio || 0) + " · 재생 " + (S.playAudio || 0) + " · 출력 " + outStateText();
+    if (S.sayN) t += " · 읽어줌 " + S.sayN;
+    return t;
   }
 
   function stopPlayback(){
@@ -1624,6 +1668,7 @@
 
   function playPcm(b64){
     if (!b64) return;
+    S.rxAudio = (S.rxAudio || 0) + 1;   /* 모델이 보낸 오디오 조각 — 낼 수 있었는지와 무관하게 센다 */
     /* 자막 전용: 소리는 만들지도, 큐에 넣지도, 재생하지도 않는다(받은 양만 진단에 센다). */
     if (!audioPlays()){
       try { S.recvBytes += (atob(b64).length >> 1) * 2; } catch(e){}
@@ -1631,13 +1676,20 @@
       return;
     }
     initOut();
-    if (!S.outCtx) return;
+    /* 받았는데 낼 곳이 없으면(컨텍스트 생성 실패·닫힘) 조용히 버리지 않고 진단에 드러낸다.
+       이때 소리는 아래 읽어 주기가 대신한다. */
+    if (!S.outCtx){ renderDiag(); return; }
+    wakeOut();                          /* 멈춰 있던 출력 컨텍스트를 여기서도 한 번 살려 본다 */
+    /* 그래도 아직 멈춰 있으면 버퍼를 걸지 않는다 — 멈춘 시계에 쌓아 두면 나중에 한꺼번에
+       터져 나오고, 그동안에는 여전히 무음이기 때문이다. 이때는 읽어 주기가 답을 읽는다. */
+    if (S.outCtx.state && S.outCtx.state !== "running"){ renderDiag(); return; }
     var bin, i;
     try { bin = atob(b64); } catch(e){ return; }
     var n = bin.length >> 1;
     if (!n) return;
     S.recvBytes += n * 2;
     S.gotAudio = true;
+    S.turnAudio = true;
     renderDiag();
     var f32 = new Float32Array(n);
     for (i = 0; i < n; i++){
@@ -1662,7 +1714,79 @@
     try { src.start(t); } catch(e){ return; }
     S.nextStart = t + buf.duration;
     S.srcs.push(src);
+    S.playAudio = (S.playAudio || 0) + 1;
+    sayYield();                        /* 모델 음성이 나왔으니 맡겨 둔 읽어 주기는 접는다 */
+    renderDiag();
     src.onended = function(){ S.srcs = S.srcs.filter(function(x){ return x !== src; }); };
+  }
+
+  /* ── 카메라 AI 읽어 주기(음성 보장) ─────────────────
+     카메라 AI 는 소리로 답하는 화면이다. 그런데 폰에서 출력 AudioContext 가 멈춰 있거나
+     오디오 라우트가 바뀌면 모델 소리는 들리지 않고 outputTranscription 글자만 뜬다(실제 제보).
+     그래서 이번 턴에 모델 소리를 실제로 내지 못했으면, 화면에 뜬 한국어 답을 speechSynthesis
+     로 읽어 준다. 모델 소리가 난 턴에는 읽지 않는다(중복 방지). */
+  var SAY_DELAY = 900;    /* 답 글이 온 뒤 이만큼 기다려 그 사이 모델 소리가 오는지 본다 */
+  var SAY_YIELD_MS = 2500;/* 읽기 시작한 지 이 안이면 모델 음성에 자리를 내준다 */
+
+  function sayEligible(){
+    return canSpeak && S.want && S.mode === "camera" && audioPlays();
+  }
+
+  function sayCancel(){
+    clearTimeout(S.sayT); S.sayT = null;
+    S.sayText = ""; S.sayAt = 0;
+    if (!canSpeak) return;
+    try { window.speechSynthesis.cancel(); } catch(e){}
+  }
+
+  /* 새 답 글이 올 때마다: 조금 뒤에 읽어 줄지 예약한다(모델 소리가 오면 취소된다). */
+  function sayPlan(){
+    if (!sayEligible() || S.turnAudio) return;
+    if (!String(S.seg.out || "").trim()) return;
+    clearTimeout(S.sayT);
+    S.sayT = setTimeout(sayFlush, SAY_DELAY);
+  }
+
+  /* 예약된 읽어 주기: 이번 턴에 모델 소리가 실제로 났으면 가만히 있는다. */
+  function sayFlush(){
+    S.sayT = null;
+    if (!sayEligible() || S.turnAudio) return;
+    var all = String(S.seg.out || "").trim();
+    if (!all || !/[\uac00-\ud7af]/.test(all)) return;    /* 카메라 답은 한국어 — 다른 글은 읽지 않는다 */
+    var said = String(S.sayText || "");
+    var rest = (said && all.indexOf(said) === 0) ? all.slice(said.length).trim() : all;
+    if (said && rest === all) rest = rest.length > 60 ? rest.slice(-60) : rest;  /* 글이 갈아치워졌을 때만 최근 꼬리만 */
+    if (rest.replace(/\s+/g, "").length < 2) return;    /* 이미 읽은 부분뿐이면 침묵 */
+    S.sayText = all;
+    S.sayN = (S.sayN || 0) + 1;
+    saySpeak(rest);
+    renderDiag();
+  }
+
+  /* 모델 소리가 실제로 나기 시작하면: 대기는 버리고, 방금 읽기 시작한 것이면 멈춘다. */
+  function sayYield(){
+    clearTimeout(S.sayT); S.sayT = null;
+    if (!canSpeak) return;
+    if (S.sayAt && Date.now() - S.sayAt < SAY_YIELD_MS){
+      try { window.speechSynthesis.cancel(); } catch(e){}
+      S.sayAt = 0;
+    }
+  }
+
+  function saySpeak(text){
+    if (!canSpeak || !text) return;
+    try {
+      window.speechSynthesis.cancel();
+      var u = new SpeechSynthesisUtterance(text);
+      u.lang = "ko-KR";
+      u.rate = 1.0;                     /* 카메라 답은 또렷하게 — 기본 속도 */
+      var voices = window.speechSynthesis.getVoices() || [], i;
+      for (i = 0; i < voices.length; i++){
+        if ((voices[i].lang || "").toLowerCase().indexOf("ko") === 0){ u.voice = voices[i]; break; }
+      }
+      S.sayAt = Date.now();
+      window.speechSynthesis.speak(u);
+    } catch(e){}
   }
 
   /* ── 카메라 ───────────────────────────── */
@@ -2212,7 +2336,7 @@
     }
     if (hadAudio) setTurn("translate");
 
-    if (sc.interrupted){ S.cuts = (S.cuts || 0) + 1; stopPlayback(); }
+    if (sc.interrupted){ S.cuts = (S.cuts || 0) + 1; stopPlayback(); sayCancel(); S.turnAudio = false; }
 
     if (sc.inputTranscription && sc.inputTranscription.text){
       /* 진단: 들린 말이 방금 모델이 한 말과 같으면 폰 스피커 소리를 마이크가 다시 먹은 것(=자기 목소리). */
@@ -2276,6 +2400,9 @@
     S.inmid = "";
     S.cmText = "";
     S.cmList = [];
+    /* 새 턴: 이번 턴에 모델 소리가 났는지와 읽어 준 글자 기록을 다시 센다. */
+    S.turnAudio = false;
+    S.sayText = "";
     /* 음성 폴백(mute)에서는 모델 자막이 늦거나 끊겨도 보던 번역을 빈 안내문으로 지우지 않는다.
        새 번역이 오면 그 글이 이 자리를 대신한다. */
     if (S.pipe !== "mute") setOut("");
@@ -2286,6 +2413,7 @@
     if (!text) return;
     newTurnIfClosed();
     if (which === "in"){
+      sayCancel();                         /* 사용자가 다시 말하기 시작하면 읽던 답은 접는다 */
       S.seg.inp = mergeText(S.seg.inp, text);
       S.interim = "";
       S.part = "";
@@ -2300,6 +2428,7 @@
       showOut();
       showSpeak(S.seg.out);
       setTurn("translate");
+      sayPlan();                           /* 카메라: 모델 소리가 안 나면 이 답을 읽어 준다 */
     }
   }
 
@@ -3586,6 +3715,7 @@
     S.lastMsg = Date.now();
     S.sentChunks = 0; S.sentSec = 0; S.recvBytes = 0;
     S.level = 0; S.peakSm = 0; S.gotAudio = false; S.gotOutText = false;
+    S.turnAudio = false; S.rxAudio = 0; S.playAudio = 0; S.sayN = 0;
     S.msgType = ""; S.micPath = ""; S.micState = ""; S.sessText = "연결 준비";
     S.wsOpenedAt = 0; S.liveAt = 0; S.lastFrameAt = 0; S.lastLoudAt = 0; S.lastSendAt = 0;
     S.measRate = 0; S.effRate = 0; S.mRateT = 0; S.mRateN = 0;
@@ -3612,6 +3742,7 @@
     setHeard("");
     setOut("");
     showSpeak("");
+    sayCancel();
     updateToggle();
     setState("busy", "켜는 중");
     if (audioPlays()) initOut();
@@ -3682,6 +3813,7 @@
     clearTimeout(S.muteT); S.muteT = null;
     clearTimeout(S.trT); S.trT = null;
     pvClear();
+    sayCancel();
     clearTimers();
     closeWs(1000);
     stopPlayback();
@@ -3931,6 +4063,12 @@
   renderMicMode();
   renderMeter();
   renderDiag();
+
+  /* 화면을 두드릴 때마다 출력 컨텍스트를 한 번씩 깨운다 — 안드로이드 크롬은 손짓 안에서만
+     소리를 풀어 주기 때문에, 한 번 멈춘 컨텍스트가 영영 삼켜지는 것을 막는다. */
+  if (document && document.addEventListener){
+    document.addEventListener("pointerdown", function(){ if (S.want && S.outCtx) wakeOut(); }, true);
+  }
 
   if (S.key) openKey(false);
 
