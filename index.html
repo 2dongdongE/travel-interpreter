@@ -1819,15 +1819,18 @@
     return "초점 자동 · 두드리면 맞춤";
   }
 
-  if (camEl && camEl.addEventListener){
-    camEl.addEventListener("pointerdown", function(ev){
+  /* 프리뷰 전체(영상 + 위에 겹친 것)에서 두드림을 받는다 — 영상 위 탭은 부모로 올라온다. */
+  var camTapHost = camWrap || camEl;
+  if (camTapHost && camTapHost.addEventListener){
+    camTapHost.addEventListener("pointerdown", function(ev){
       if (!ev) return;
       camTap(ev.clientX, ev.clientY);
     });
     /* 두드린 자리에 길게 누르면 브라우저 메뉴(동영상 저장 등)가 뜨지 않게 */
-    camEl.addEventListener("contextmenu", function(ev){ if (ev && ev.preventDefault) ev.preventDefault(); });
+    camTapHost.addEventListener("contextmenu", function(ev){ if (ev && ev.preventDefault) ev.preventDefault(); });
   }
   if (camZoomEl && camZoomEl.addEventListener){
+    camZoomEl.addEventListener("pointerdown", function(ev){ if (ev && ev.stopPropagation) ev.stopPropagation(); });
     camZoomEl.addEventListener("click", function(ev){
       if (ev && ev.stopPropagation) ev.stopPropagation();
       camResetZoom();
