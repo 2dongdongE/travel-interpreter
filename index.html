@@ -293,6 +293,42 @@
     font-family:inherit;font-size:12px;cursor:pointer;padding:4px;
   }
 
+  /* ── 진단 줄 ────────────────────────────── */
+  .diag{margin-top:10px;border-top:1px dashed var(--line-2);padding-top:8px}
+  .drow{display:flex;align-items:center;gap:7px}
+  .dmic{font-size:11px;font-weight:700;color:var(--dim);letter-spacing:.02em;flex:0 0 auto}
+  .meter{
+    flex:1 1 auto;min-width:56px;height:8px;border-radius:5px;overflow:hidden;
+    background:var(--panel-2);border:1px solid var(--line);
+  }
+  .meter i{
+    display:block;height:100%;width:0;border-radius:4px;
+    background:linear-gradient(90deg,var(--mint),var(--amber-fill));
+    transition:width .09s linear;
+  }
+  .dval{
+    flex:0 0 auto;min-width:32px;text-align:right;
+    font-family:'Barlow Condensed',Pretendard,sans-serif;font-size:12px;color:var(--dim);
+  }
+  .dtog{
+    appearance:none;flex:0 0 auto;border:0;background:transparent;color:var(--dim);
+    font-family:inherit;font-size:10.5px;padding:3px 0 3px 4px;cursor:pointer;
+  }
+  .dgrid{
+    display:grid;grid-template-columns:1fr 1fr;gap:2px 10px;margin-top:6px;
+    font-size:10.5px;line-height:1.5;color:var(--dim);letter-spacing:-.01em;
+  }
+  .dgrid span{overflow-wrap:anywhere}
+  .dhint{
+    margin:7px 0 0;font-size:11.5px;line-height:1.4;color:var(--amber);font-weight:700;
+  }
+  .dmic2{
+    appearance:none;margin-top:8px;border:1px solid var(--line);border-radius:8px;
+    background:var(--panel-2);color:var(--dim);font-family:inherit;font-size:10.5px;
+    padding:5px 9px;cursor:pointer;
+  }
+  .dmic2[aria-pressed="true"]{color:var(--amber);border-color:var(--amber)}
+
   /* ── 접이식 ─────────────────────────────── */
   .fold{margin-top:12px;border:1px solid var(--line);border-radius:12px;background:var(--panel);overflow:hidden}
   .fold summary{
@@ -393,7 +429,7 @@
   <header class="hd">
     <div class="hdline">
       <span class="tag">Travel Interpreter · Live</span>
-      <span class="tag dim">KR · v3</span>
+      <span class="tag dim">KR · v4 진단</span>
     </div>
     <div class="hrow">
       <div>
@@ -478,6 +514,27 @@
         <span id="noticeText"></span>
         <button id="noticeClose" type="button">닫기</button>
       </div>
+
+      <div class="diag" id="diag">
+        <div class="drow">
+          <span class="dmic">마이크</span>
+          <span class="meter" aria-hidden="true"><i id="micBar"></i></span>
+          <span class="dval" id="micVal">0%</span>
+          <button class="dtog" id="diagToggle" type="button" aria-pressed="true">진단 접기</button>
+        </div>
+        <div class="dgrid" id="diagBody">
+          <span id="dSent">보낸 소리 0.0초</span>
+          <span id="dCps">보내기 0청크/초</span>
+          <span id="dPath">경로 —</span>
+          <span id="dSess">세션 멈춤</span>
+          <span id="dMsg">마지막 —</span>
+          <span id="dRecv">받은 소리 0B</span>
+          <span id="dCtx">마이크 —</span>
+          <span id="dRs">리샘플 —</span>
+        </div>
+        <p class="dhint" id="diagHint" hidden></p>
+        <button class="dmic2" id="micMode" type="button" aria-pressed="false">스피커 소리도 받기: 꺼짐</button>
+      </div>
     </section>
 
     <details class="fold" id="foldType">
@@ -531,7 +588,7 @@
 
   var $ = function(id){ return document.getElementById(id); };
 
-  var K_KEY = "tr.gemini_key", K_MODE = "tr.mode.v3", K_TALK = "tr.talk.v3", K_HIST = "ti.hist.v2";
+  var K_KEY = "tr.gemini_key", K_MODE = "tr.mode.v3", K_TALK = "tr.talk.v3", K_HIST = "ti.hist.v2", K_MIC = "tr.mic.v1";
   var HIST_MAX = 10;
   var WS_BASE = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
   var M_TRANSLATE = "models/gemini-4-live-translate";
@@ -555,7 +612,13 @@
     raw:[], head:0, nextStart:0, srcs:[], micOn:false,
     videoT:0, canvas:null, camCtx2d:null,
     seg:{inp:"", out:""}, interim:"", turnClosed:false, last:{text:"", lang:"ko"}, lastError:"",
-    reconnectT:null, watchT:null, wake:null, noticeT:null, keyPanelOpen:false
+    reconnectT:null, watchT:null, wake:null, noticeT:null, keyPanelOpen:false,
+    micPath:"", micState:"", micRaw:false, workletT:null, openT:null, diagT:null,
+    sessText:"멈춤", msgType:"", diagOpen:true, hint:"",
+    sentChunks:0, sentSec:0, recvBytes:0, level:0, peakSm:0,
+    wsOpenedAt:0, liveAt:0, lastFrameAt:0, lastLoudAt:0, lastSendAt:0,
+    gotAudio:false, gotOutText:false, autoSwitched:false,
+    measRate:0, effRate:0, mRateT:0, mRateN:0, cpsT:0, cpsN:0, cps:0, rebuildMic:null
   };
 
   var heardEl = $("heard"), outEl = $("out"), pairEl = $("pairLabel"), hintEl = $("modeHint");
@@ -569,6 +632,10 @@
   var speakEl = $("speak");
   var qEl = $("q"), goEl = $("go");
   var histEl = $("hist"), histEmpty = $("histEmpty"), histCount = $("histCount");
+  var micBar = $("micBar"), micVal = $("micVal"), diagBody = $("diagBody"), diagToggle = $("diagToggle");
+  var dSent = $("dSent"), dPath = $("dPath"), dSess = $("dSess"), dMsg = $("dMsg"), dRecv = $("dRecv"), dCtxEl = $("dCtx");
+  var dCps = $("dCps"), dRs = $("dRs");
+  var diagHint = $("diagHint"), micModeEl = $("micMode");
 
   var canSpeak = (typeof window.speechSynthesis !== "undefined") &&
                  (typeof window.SpeechSynthesisUtterance !== "undefined");
@@ -583,6 +650,7 @@
     if (m === "listen" || m === "talk" || m === "camera") S.mode = m;
     var t = lsGet(K_TALK);
     if (t && TALK[t]) S.talk = t;
+    S.micRaw = lsGet(K_MIC) === "1";
   }
 
   /* ── 상태 · 안내 ──────────────────────── */
@@ -591,14 +659,153 @@
     stateText.textContent = text;
   }
 
-  function notice(msg){
+  function notice(msg, sticky){
     if (!msg){ noticeEl.hidden = true; clearTimeout(S.noticeT); return; }
     noticeTextEl.textContent = msg;
     noticeEl.hidden = false;
     clearTimeout(S.noticeT);
-    S.noticeT = setTimeout(function(){ noticeEl.hidden = true; }, 8000);
+    if (!sticky) S.noticeT = setTimeout(function(){ noticeEl.hidden = true; }, 8000);
   }
   $("noticeClose").addEventListener("click", function(){ notice(""); });
+
+  /* ── 진단 ───────────────────────────────── */
+  function fmtSec(s){ return (Math.round((s || 0) * 10) / 10).toFixed(1); }
+  function fmtBytes(b){
+    if (!b) return "0B";
+    if (b >= 1048576) return (Math.round(b / 104857.6) / 10) + "MB";
+    if (b >= 1024) return (Math.round(b / 102.4) / 10) + "KB";
+    return Math.round(b) + "B";
+  }
+  function levelPct(p){
+    if (!p || p <= 0) return 0;
+    var db = 20 * Math.log(p) / Math.LN10;
+    if (db < -60) db = -60;
+    if (db > 0) db = 0;
+    return Math.round((db + 60) / 60 * 100);
+  }
+  function micStateText(){
+    var st = S.micState || (S.inCtx && S.inCtx.state) || "";
+    if (st === "running") return "작동";
+    if (st === "suspended") return "일시정지";
+    if (st === "closed") return "닫힘";
+    return st || "—";
+  }
+  function micRateText(){
+    var r = S.measRate || (S.inCtx ? S.inRate : 0);
+    if (!r) return "";
+    return (Math.round(r / 100) / 10) + "k/s";
+  }
+  function resampledText(){
+    if (!S.inCtx) return "리샘플 —";
+    var src = S.effRate || S.inRate || 0;
+    if (!src) return "리샘플 —";
+    if (Math.abs(src - 16000) < 400) return "리샘플 없음";
+    return "리샘플 " + (Math.round(src / 100) / 10) + "→16k";
+  }
+  var AUDIO_RATES = [8000, 11025, 16000, 22050, 24000, 32000, 44100, 48000, 96000];
+  function snapRate(r){
+    var best = 0, bd = 1e9, i, d;
+    for (i = 0; i < AUDIO_RATES.length; i++){
+      d = Math.abs(AUDIO_RATES[i] - r);
+      if (d < bd){ bd = d; best = AUDIO_RATES[i]; }
+    }
+    if (bd <= r * 0.12) return best;
+    return Math.round(r / 100) * 100;
+  }
+  function renderMeter(){
+    var p = levelPct(S.level);
+    try { if (micBar) micBar.style.width = p + "%"; } catch(e){}
+    if (micVal) micVal.textContent = p + "%";
+  }
+  function renderDiag(){
+    if (!dSent) return;
+    dSent.textContent = "보낸 소리 " + fmtSec(S.sentSec) + "초";
+    if (dCps) dCps.textContent = "보내기 " + (S.cps || 0) + "청크/초";
+    dPath.textContent = "경로 " + (S.micPath || "—");
+    dSess.textContent = "세션 " + (S.sessText || "멈춤");
+    dMsg.textContent = "마지막 " + (S.msgType || "—");
+    dRecv.textContent = "받은 소리 " + fmtBytes(S.recvBytes);
+    dCtxEl.textContent = "마이크 " + micStateText() + (micRateText() ? " " + micRateText() : "");
+    if (dRs) dRs.textContent = resampledText();
+  }
+  function showHint(t){
+    S.hint = String(t || "");
+    if (!diagHint) return;
+    diagHint.hidden = !S.hint;
+    if (S.hint) diagHint.textContent = S.hint;
+  }
+  function diagTick(){
+    if (!S.want) return;
+    var t = Date.now(), h = "";
+    if (t - (S.lastFrameAt || 0) > 700){ S.peakSm = 0; S.level = 0; renderMeter(); }
+    if (S.inCtx && S.inCtx.state === "suspended" && S.inCtx.resume){ try { S.inCtx.resume(); } catch(e){} }
+    if (!S.cpsT){ S.cpsT = t; S.cpsN = 0; }
+    if (t - S.cpsT >= 900){
+      S.cps = Math.round(S.cpsN * 1000 / (t - S.cpsT));
+      S.cpsN = 0; S.cpsT = t;
+    }
+    if (!S.wsOk && S.ws && S.ws.readyState === 0 && S.wsOpenedAt && t - S.wsOpenedAt > 5000){
+      h = "서버 연결이 5초 넘게 안 열려요.";
+    } else if (S.wsOk && S.sentChunks === 0 && S.liveAt && t - S.liveAt > 3000){
+      if (S.micPath === "워클릿" && S.rebuildMic){
+        S.autoSwitched = true;
+        S.rebuildMic();
+        h = "마이크 소리가 안 들어와 스크립트 경로로 바꿨어요.";
+      } else {
+        h = "마이크 소리가 브라우저까지 안 와요. 마이크 권한과 다른 앱 점유를 확인해 주세요.";
+      }
+    } else if (S.sentChunks > 0 && S.inCtx && S.inCtx.state && S.inCtx.state !== "running"){
+      h = "브라우저가 마이크 처리를 멈췄어요. 화면을 한 번 눌러 주세요.";
+    } else if (S.sentChunks > 0 && t - (S.lastLoudAt || S.liveAt || t) > 6000){
+      h = "거의 무음이에요. 폰을 입 가까이 대거나 스피커 볼륨을 올려 주세요.";
+    } else if (S.recvBytes > 0 && !S.gotOutText && S.liveAt && t - S.liveAt > 8000){
+      h = "번역 음성은 오는데 자막이 안 와요.";
+    } else if (S.sentChunks > 0 && S.recvBytes === 0 && !S.gotOutText && S.liveAt && t - S.liveAt > 15000){
+      h = "소리는 보내지는데 서버 응답이 없어요.";
+    }
+    showHint(h);
+    renderDiag();
+  }
+  function msgLabel(msg){
+    if (!msg) return "";
+    if (msg.error) return "오류";
+    if (msg.setupComplete) return "설정 완료";
+    if (msg.goAway) return "곧 끊김";
+    var sc = msg.serverContent;
+    if (sc){
+      var l = [], i;
+      var parts = (sc.modelTurn && sc.modelTurn.parts) || [];
+      for (i = 0; i < parts.length; i++){
+        if (parts[i] && parts[i].inlineData) { l.push("번역 음성"); break; }
+      }
+      if (sc.inputTranscription && sc.inputTranscription.text) l.push("들린 글");
+      if (sc.outputTranscription && sc.outputTranscription.text) l.push("번역 글");
+      if (sc.interimInputTranscription && sc.interimInputTranscription.text) l.push("듣는 중");
+      if (sc.interrupted) l.push("끊김");
+      if (sc.turnComplete) l.push("문장 끝");
+      return l.length ? l.join("·") : "서버 메시지";
+    }
+    for (var k in msg){ if (k) return String(k); }
+    return "서버 메시지";
+  }
+  function renderMicMode(){
+    if (!micModeEl) return;
+    micModeEl.setAttribute("aria-pressed", S.micRaw ? "true" : "false");
+    micModeEl.textContent = "스피커 소리도 받기: " + (S.micRaw ? "켜짐" : "꺼짐");
+  }
+  if (micModeEl) micModeEl.addEventListener("click", function(){
+    S.micRaw = !S.micRaw;
+    lsSet(K_MIC, S.micRaw ? "1" : "0");
+    renderMicMode();
+    if (S.micRaw) notice("다음 시작부터 폰 스피커·컴퓨터 스피커 소리를 그대로 받아요(에코·잡음 필터 끔).", true);
+    else notice("다음 시작부터 에코·잡음 필터를 켜요.", true);
+  });
+  if (diagToggle) diagToggle.addEventListener("click", function(){
+    S.diagOpen = !S.diagOpen;
+    if (diagBody) diagBody.hidden = !S.diagOpen;
+    diagToggle.setAttribute("aria-pressed", S.diagOpen ? "true" : "false");
+    diagToggle.textContent = S.diagOpen ? "진단 접기" : "진단 펼치기";
+  });
 
   /* ── 전광판 글 ─────────────────────────── */
   function emptyHeard(){
@@ -798,16 +1005,55 @@
   }
 
   function sendAudioChunk(pcm){
+    if (!S.want) return;
     if (!S.ws || S.ws.readyState !== 1 || !S.wsOk) return;
-    send({ realtimeInput: { audio: { mimeType: "audio/pcm;rate=16000", data: b64FromInt16(pcm) } } });
+    if (!send({ realtimeInput: { audio: { mimeType: "audio/pcm;rate=16000", data: b64FromInt16(pcm) } } })) return;
+    S.sentChunks++;
+    S.sentSec += 0.1;
+    S.cpsN++;
+    S.lastSendAt = Date.now();
+    if (S.sentChunks < 4 || S.sentChunks % 5 === 0) renderDiag();
   }
 
   function feedAudio(frame){
     if (!S.want || !frame || !frame.length) return;
-    var raw = S.raw, i;
+
+    /* 실제로 들어오는 샘플레이트를 재서 쓴다. AudioContext 가 16k 요청을 무시했는데
+       그대로 16000 이라고 표기해 보내면 서버는 잠음으로 받는다. */
+    var t = Date.now();
+    if (!S.mRateT){ S.mRateT = t; S.mRateN = 0; }
+    S.mRateN += frame.length;
+    var el = t - S.mRateT;
+    if (el >= 900 && S.mRateN > 0){
+      var measured = Math.round(S.mRateN * 1000 / el);
+      S.mRateN = 0; S.mRateT = t;
+      if (measured > 6000 && measured < 200000){
+        S.measRate = snapRate(measured);
+        if (Math.abs(S.measRate - (S.effRate || S.inRate || 16000)) > 4000){
+          S.effRate = S.measRate;
+          S.raw = [];
+          S.head = 0;
+          renderDiag();
+        }
+      }
+    }
+
+    var raw = S.raw, i, peak = 0, v;
+    for (i = 0; i < frame.length; i += 4){
+      v = frame[i];
+      if (v < 0) v = -v;
+      if (v > peak) peak = v;
+    }
+    S.lastFrameAt = t;
+    S.peakSm = peak > S.peakSm ? peak : S.peakSm * 0.65 + peak * 0.35;
+    S.level = S.peakSm;
+    if (peak > 0.01) S.lastLoudAt = S.lastFrameAt;
+    renderMeter();
+
     for (i = 0; i < frame.length; i++) raw.push(frame[i]);
 
-    var rate = S.inRate || 16000;
+    var rate = S.effRate || S.inRate || 16000;
+    if (Math.abs(rate - 16000) < 400) rate = 16000;
     if (rate === 16000){
       while (raw.length - S.head >= 1600){
         var c1 = new Int16Array(1600);
@@ -816,16 +1062,16 @@
         sendAudioChunk(c1);
       }
     } else {
-      var ratio = rate / 16000, step = Math.round(1600 * ratio);
+      var ratio = rate / 16000, step = Math.round(1600 * ratio), i2;
       while (raw.length - S.head >= step){
         var c2 = new Int16Array(1600);
-        for (i = 0; i < 1600; i++){
-          var x = i * ratio, i0 = Math.floor(x), fr = x - i0;
+        for (i2 = 0; i2 < 1600; i2++){
+          var x = i2 * ratio, i0 = Math.floor(x), fr = x - i0;
           var a = raw[S.head + i0];
           if (a === undefined) a = 0;
           var b = raw[S.head + i0 + 1];
           if (b === undefined) b = a;
-          c2[i] = toInt16(a + (b - a) * fr);
+          c2[i2] = toInt16(a + (b - a) * fr);
         }
         S.head += step;
         sendAudioChunk(c2);
@@ -845,46 +1091,99 @@
 
   function startMic(stream){
     var AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return false;
+    if (!AC){ S.micPath = "없음"; renderDiag(); return false; }
     try { S.inCtx = new AC({ sampleRate: 16000 }); } catch(e){
       try { S.inCtx = new AC(); } catch(e2){ S.inCtx = null; return false; }
     }
+    if (!S.inCtx){ S.micPath = "실패"; renderDiag(); return false; }
     S.inRate = S.inCtx.sampleRate || 16000;
+    S.micState = S.inCtx.state || "";
+    if (S.inCtx.state === "suspended" && S.inCtx.resume){ try { S.inCtx.resume(); } catch(e){} }
     S.raw = []; S.head = 0;
-    S.srcNode = S.inCtx.createMediaStreamSource(stream);
-    S.gainNode = S.inCtx.createGain();
-    S.gainNode.gain.value = 0;
-    S.gainNode.connect(S.inCtx.destination);
+    try { S.srcNode = S.inCtx.createMediaStreamSource(stream); }
+    catch(e){ S.micPath = "실패"; renderDiag(); return false; }
+    try {
+      S.gainNode = S.inCtx.createGain();
+      S.gainNode.gain.value = 0;
+      S.gainNode.connect(S.inCtx.destination);
+    } catch(e){ S.gainNode = null; }
 
-    var used = false;
-    function fallback(){
-      if (used) return;
-      used = true;
+    var picked = false;
+
+    /* 그래프가 destination 까지 안 닿으면 크롬이 처리를 멈추므로 0 게인 경로를 보장한다. */
+    function ensureGain(){
+      if (S.gainNode || !S.inCtx) return;
+      try {
+        S.gainNode = S.inCtx.createGain();
+        S.gainNode.gain.value = 0;
+        S.gainNode.connect(S.inCtx.destination);
+      } catch(e){ S.gainNode = null; }
+    }
+
+    /* 마이크 입력: 통키노드 → ScriptProcessorNode. 워클릿이 실패하면 반드시 여기로 온다.
+       force 로 부르면 이미 워클릿을 쓰고 있어도 갈아탄다(소리가 안 들어올 때). */
+    function useScript(force){
+      if (picked && !force) return;
+      picked = true;
+      clearTimeout(S.workletT); S.workletT = null;
+      try { if (force && S.inNode && S.inNode.disconnect) S.inNode.disconnect(); } catch(e){}
+      ensureGain();
       try {
         S.inNode = S.inCtx.createScriptProcessor(4096, 1, 1);
         S.inNode.onaudioprocess = function(ev){ feedAudio(ev.inputBuffer.getChannelData(0)); };
         S.srcNode.connect(S.inNode);
-        S.inNode.connect(S.gainNode);
-      } catch(e){ notice("마이크 소리를 처리하지 못했어요. 크롬에서 다시 열어 주세요."); }
+        if (S.gainNode) S.inNode.connect(S.gainNode);
+        S.micPath = force ? "스크립트(자동)" : "스크립트";
+      } catch(e){
+        S.micPath = "실패";
+        notice("마이크 소리를 처리하지 못했어요. 크롬에서 다시 열어 주세요.", true);
+      }
+      if (S.inCtx && S.inCtx.state === "suspended" && S.inCtx.resume){ try { S.inCtx.resume(); } catch(e){} }
+      renderDiag();
+    }
+    S.rebuildMic = function(){ try { useScript(true); } catch(e){} };
+
+    function useWorklet(){
+      if (picked || !S.inCtx || !S.srcNode) return;
+      var node;
+      try { node = new window.AudioWorkletNode(S.inCtx, "cap"); }
+      catch(e){ useScript(); return; }
+      if (!node || !node.port){ useScript(); return; }
+      node.port.onmessage = function(ev){ feedAudio(ev.data && ev.data.data ? ev.data.data : ev.data); };
+      ensureGain();
+      try {
+        S.srcNode.connect(node);
+        if (S.gainNode) node.connect(S.gainNode);
+      } catch(e){ useScript(); return; }
+      picked = true;
+      clearTimeout(S.workletT); S.workletT = null;
+      S.inNode = node;
+      S.micPath = "워클릿";
+      renderDiag();
+    }
+
+    /* 워클릿 로드가 영원히 안 끝나면 1.8초 뒤에 ScriptProcessor 로 넘어간다. */
+    function armWorkletWatch(){
+      clearTimeout(S.workletT);
+      var t0 = Date.now();
+      S.workletT = setTimeout(function(){
+        S.workletT = null;
+        if (picked) return;
+        if (Date.now() - t0 < 1500){ armWorkletWatch(); return; }
+        useScript();
+      }, 1800);
     }
 
     try {
       if (S.inCtx.audioWorklet && typeof window.AudioWorkletNode === "function" &&
           typeof window.Blob === "function" && window.URL && window.URL.createObjectURL){
         var url = window.URL.createObjectURL(new window.Blob([WORKLET_CODE], { type: "application/javascript" }));
-        S.inCtx.audioWorklet.addModule(url).then(function(){
-          if (used || !S.inCtx || !S.srcNode) return;
-          used = true;
-          var node = new window.AudioWorkletNode(S.inCtx, "cap");
-          node.port.onmessage = function(ev){ feedAudio(ev.data && ev.data.data ? ev.data.data : ev.data); };
-          S.srcNode.connect(node);
-          node.connect(S.gainNode);
-          S.inNode = node;
-        }).catch(fallback);
+        armWorkletWatch();
+        S.inCtx.audioWorklet.addModule(url).then(useWorklet).catch(function(){ useScript(); });
         return true;
       }
     } catch(e){}
-    fallback();
+    useScript();
     return true;
   }
 
@@ -913,6 +1212,9 @@
     try { bin = atob(b64); } catch(e){ return; }
     var n = bin.length >> 1;
     if (!n) return;
+    S.recvBytes += n * 2;
+    S.gotAudio = true;
+    renderDiag();
     var f32 = new Float32Array(n);
     for (i = 0; i < n; i++){
       var v = (bin.charCodeAt(i * 2 + 1) << 8) | bin.charCodeAt(i * 2);
@@ -1059,6 +1361,9 @@
   function clearTimers(){
     clearTimeout(S.reconnectT); S.reconnectT = null;
     clearInterval(S.watchT); S.watchT = null;
+    clearTimeout(S.openT); S.openT = null;
+    clearInterval(S.diagT); S.diagT = null;
+    clearTimeout(S.workletT); S.workletT = null;
   }
 
   function closeWs(code){
@@ -1084,17 +1389,27 @@
   function closeLooksFatal(code, reason){
     var r = String(reason || "");
     if (code === 4401 || code === 4403) return r || "키를 확인해 주세요";
-    if (/API[_ ]?KEY|api key|invalid|permission|unauthorized|forbidden|quota|RESOURCE_EXHAUSTED/i.test(r)) return r;
+    if (isFatalReason(r)) return r;
     return "";
+  }
+
+  function isFatalReason(r){
+    return /API[_ ]?KEY|api key|invalid|permission|unauthorized|forbidden|quota|RESOURCE_EXHAUSTED|NOT_FOUND|not found|not supported|unsupported|INVALID_ARGUMENT/i.test(String(r || ""));
   }
 
   function fatalText(reason){
     var r = String(reason || "");
-    if (/API key not valid|API_KEY_INVALID|invalid api key|API key expired/i.test(r)){
+    if (/API key not valid|API_KEY_INVALID|invalid api key|API key expired|API key not found/i.test(r)){
       return "키가 올바르지 않아요. AI Studio에서 받은 키를 다시 복사해 붙여 넣어 주세요.";
     }
     if (/quota|RESOURCE_EXHAUSTED|exceeded|limit/i.test(r)){
       return "무료 사용 한도를 넘었어요. 잠시 뒤 다시 해 보거나 결제 등급 키로 바꿔 주세요.";
+    }
+    if (/not found|NOT_FOUND|not supported|unsupported|does not support|not available|no longer/i.test(r)){
+      return "이 모델을 지금 키로 쓸 수 없어요. (모델이 없거나 무료 등급에서 막혔어요)";
+    }
+    if (/INVALID_ARGUMENT|invalid argument|Invalid JSON payload/i.test(r)){
+      return "설정 값을 서버가 받아들이지 않았어요. (요청 형식 오류)";
     }
     if (/permission|PERMISSION_DENIED|forbidden|unauthorized|403/i.test(r)){
       return "이 키로는 라이브 API를 쓸 수 없어요. AI Studio에서 키와 사용 설정을 확인해 주세요.";
@@ -1106,11 +1421,13 @@
     if (!msg) return;
 
     if (msg.error){
-      var em = String(msg.error.message || "");
+      var em = String((msg.error && msg.error.message) || (msg.error && msg.error.status) || "");
       S.lastError = em;
-      if (/API[_ ]?KEY|quota|PERMISSION|INVALID_ARGUMENT|RESOURCE_EXHAUSTED|FORBIDDEN|unauthorized/i.test(em)){
-        stop(fatalText(em));
-      }
+      S.sessText = "오류";
+      renderDiag();
+      var et = fatalText(em);
+      if (!S.wsOk || isFatalReason(em)) stop(et);
+      else notice(et, true);
       return;
     }
 
@@ -1118,7 +1435,11 @@
       S.lastError = "";
       S.wsOk = true;
       S.attempt = 0;
+      S.sessText = "연결됨";
+      S.liveAt = Date.now();
+      clearTimeout(S.openT); S.openT = null;
       setState("live", liveLabel());
+      renderDiag();
       if (S.mode === "camera") startVideo();
       return;
     }
@@ -1145,6 +1466,7 @@
     if (sc.outputTranscription && sc.outputTranscription.text) pushTrans("out", sc.outputTranscription.text);
 
     if (sc.turnComplete) endTurn();
+    renderDiag();
   }
 
   function newTurnIfClosed(){
@@ -1164,6 +1486,7 @@
       setHeard(S.seg.inp);
     } else {
       S.seg.out += text;
+      S.gotOutText = true;
       setOut(S.seg.out);
       showSpeak(S.seg.out);
     }
@@ -1194,6 +1517,7 @@
   function openSession(tok){
     clearTimeout(S.reconnectT);
     S.reconnectT = null;
+    clearTimeout(S.openT); S.openT = null;
     closeWs(1000);
     var ws;
     try { ws = new WebSocket(wsUrl()); } catch(e){
@@ -1201,13 +1525,19 @@
       return;
     }
     S.ws = ws;
+    S.wsOpenedAt = Date.now();
+    S.sessText = S.attempt ? "다시 잇는 중" : "연결 중";
+    renderDiag();
     try { ws.binaryType = "arraybuffer"; } catch(e){}
     S.wsOk = false;
     if (S.want) setState("busy", S.attempt ? "다시 잇는 중" : "연결 중");
+    armOpenWatch(tok);
 
     ws.onopen = function(){
       if (tok !== S.token || !S.want) return;
       S.lastMsg = Date.now();
+      S.sessText = "연결 열림";
+      renderDiag();
       send(buildSetup());
     };
 
@@ -1218,10 +1548,16 @@
       if (!txt) return;
       var msg;
       try { msg = JSON.parse(txt); } catch(e){ return; }
+      S.msgType = msgLabel(msg);
+      renderDiag();
       handleMessage(msg);
     };
 
-    ws.onerror = function(){};
+    ws.onerror = function(){
+      if (tok !== S.token) return;
+      S.sessText = "연결 오류";
+      renderDiag();
+    };
 
     ws.onclose = function(ev){
       if (tok !== S.token) return;
@@ -1231,9 +1567,11 @@
       if (!S.want) return;
       var code = ev && ev.code;
       var reason = (ev && ev.reason) || "";
+      S.sessText = "끊김" + (code ? " " + code : "");
+      renderDiag();
       var fatal = closeLooksFatal(code, reason);
       if (fatal){
-        stop(fatalText(reason));
+        stop(fatalText(reason || (code === 4401 || code === 4403 ? "키" : "")));
         return;
       }
       S.attempt++;
@@ -1263,6 +1601,22 @@
     }, 15000);
   }
 
+  /* 8초 동안 setupComplete 를 못 받으면 조용히 멈추지 않고 이유를 보여 준다. */
+  function armOpenWatch(tok){
+    clearTimeout(S.openT);
+    var since = Date.now();
+    S.openT = setTimeout(function(){
+      S.openT = null;
+      if (tok !== S.token || !S.want || S.wsOk || !S.ws) return;
+      if (Date.now() - since < 7000) { armOpenWatch(tok); return; }
+      if (S.ws.readyState === 1){
+        stop("서버에 연결은 됐는데 설정(setup) 응답이 없어요. 모델 이름이나 무료 등급 사용 가능 여부 때문일 수 있어요.");
+      } else {
+        stop("서버에 연결이 안 돼요. (8초 넘게 연결이 열리지 않았어요) 와이파이·데이터를 확인하고 다시 시작해 주세요.");
+      }
+    }, 8000);
+  }
+
   /* ── 시작 / 멈춤 ──────────────────────── */
   function updateToggle(){
     toggleEl.setAttribute("aria-pressed", S.want ? "true" : "false");
@@ -1285,8 +1639,10 @@
     try { if (S.gainNode) S.gainNode.disconnect(); } catch(e){}
     try { if (S.inCtx && S.inCtx.close) S.inCtx.close(); } catch(e){}
     try { if (S.outCtx && S.outCtx.close) S.outCtx.close(); } catch(e){}
+    clearTimeout(S.workletT); S.workletT = null;
     S.inNode = null; S.srcNode = null; S.gainNode = null;
     S.inCtx = null; S.outCtx = null;
+    S.rebuildMic = null;
     S.raw = []; S.head = 0; S.nextStart = 0; S.srcs = [];
     S.micOn = false;
   }
@@ -1311,6 +1667,13 @@
     S.interim = "";
     S.turnClosed = false;
     S.lastMsg = Date.now();
+    S.sentChunks = 0; S.sentSec = 0; S.recvBytes = 0;
+    S.level = 0; S.peakSm = 0; S.gotAudio = false; S.gotOutText = false;
+    S.msgType = ""; S.micPath = ""; S.micState = ""; S.sessText = "연결 준비";
+    S.wsOpenedAt = 0; S.liveAt = 0; S.lastFrameAt = 0; S.lastLoudAt = 0; S.lastSendAt = 0;
+    S.measRate = 0; S.effRate = 0; S.mRateT = 0; S.mRateN = 0;
+    S.cpsT = 0; S.cpsN = 0; S.cps = 0; S.rebuildMic = null; S.autoSwitched = false;
+    renderMeter(); showHint(""); renderDiag();
     setHeard("");
     setOut("");
     showSpeak("");
@@ -1318,11 +1681,13 @@
     setState("busy", "켜는 중");
     initOut();
     requestWake();
+    S.diagT = setInterval(diagTick, 700);
 
     var tok = S.token;
-    var constraints = {
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 }
-    };
+    var micAudio = { channelCount: 1, autoGainControl: true };
+    micAudio.echoCancellation = !S.micRaw;
+    micAudio.noiseSuppression = !S.micRaw;
+    var constraints = { audio: micAudio };
     if (S.mode === "camera"){
       constraints.video = { facingMode: { ideal: "environment" }, width: { ideal: 640 }, height: { ideal: 480 } };
     }
@@ -1373,9 +1738,14 @@
     teardownAudio();
     updateToggle();
     setState("off", "멈춤");
+    S.sessText = "멈춤";
+    S.level = 0; S.peakSm = 0; S.micState = "";
+    renderMeter();
+    showHint("");
+    renderDiag();
     if (!S.seg.inp && !S.seg.out) setHeard("");
     releaseWake();
-    if (msg) notice(msg);
+    if (msg) notice(msg, true);
     else if (was) notice("");
   }
 
@@ -1596,6 +1966,9 @@
   setHeard("");
   setOut("");
   showSpeak("");
+  renderMicMode();
+  renderMeter();
+  renderDiag();
 
   if (S.key) openKey(false);
 
