@@ -2758,7 +2758,9 @@
     S.trHoldUntil = Date.now() + wait;
     S.trBusy = false;
     if (S.trQ[0] === it) trimQueue();          /* 밀린 큐 정리 — 최신 문장만 남긴다 */
-    pvHold(true);                             /* 한도가 풀릴 때까지 부분 번역도 쉰다 */
+    /* 부분 번역도 같은 시간만큼 쉰다(문장 번역이 먼저 한도를 되찾게). */
+    pvCancel(); pvAbort();
+    S.pvPause = Date.now() + Math.max(wait, 3000);
     S.trHoldNotice = true;
     notice("번역 한도(분당 요청)에 잠깐 걸렸어요. " + Math.round(wait / 1000) +
            "초 쉬었다가 이어서 번역합니다. 화면은 그대로 두세요.", true);
