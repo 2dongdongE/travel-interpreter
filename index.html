@@ -698,10 +698,13 @@
   var PV_MAX = 20;         /* 한 꼬리에 보내는 부분 번역 최대 횟수 — 끝난 문장을 확정하면 0부터 다시 센다 */
   var PV_RPM = 15;         /* 1분에 보내는 번역 요청(부분+확정) 합계 상한 — 넘으면 부분 번역만 쉽다 */
   var PV_YIELD = 3000;     /* 방금 확정 문장을 보냈으면 이만큼은 부분 번역을 양보한다 */
-  var PV_RESERVE = 3;      /* 부분 번역은 분당 한도에서 이만큼을 확정(문장) 번역 몫으로 남겨 둔다 */
-  var TX_RPM = 14;         /* 확정+부분을 합친 1분 요청 상한 — 무료 등급 15 RPM 을 넘겨 429 를 사지 않게 */
+  var PV_YIELD_N = 7;      /* 최근 1분 번역 요청이 이만큼이면 부분 번역을 멈추고 확정 번역에 한도를 양보 */
+  var TX_RPM = 24;         /* 확정+부분을 합친 1분 요청 상한 — 미리 조여 멈추지 않고 실제 429 가 올 때만 쉰다 */
+  /* 큐에 밀린 문장은 한 번에 합쳐 보낸다: 대기 5 가 쌓여도 5번 기다리지 않고 1번에 따라잡는다. */
+  var TX_MERGE_MAX = 400;  /* 평소 병합 요청 한 번의 글자 상한 */
+  var TX_MERGE_HOLD = 500; /* 429 로 쉬는 동안 밀린 큐를 재개할 때 한꺼번에 쏘는 글자 상한 */
   /* 429(무료 등급 분당 한도)를 받았을 때 쉬는 시간. 폴백으로 넘어가지 않고 이만큼 쉬었다 잇는다. */
-  var TR_BACKOFF = [5000, 10000, 20000, 40000, 60000];
+  var TR_BACKOFF = [5000, 10000, 15000, 20000, 30000];
   var CM_SHORT = 14;       /* 이보다 짧고 낱말이 둘 이하인 조각("Yeah.")은 다음 문장과 묶어 보낸다 */
   var CM_SHORT_MS = 2200;  /* 묶어 보내려고 기다리는 최대 시간 — 지나면 그대로 보낸다 */
   var MUTE_SUB_MS = 1800;  /* 음성 폴백에서 모델 자막이 이만큼 안 오면 들린 글로 자막을 채운다 */
@@ -742,6 +745,7 @@
     reconnectT:null, watchT:null, wake:null, noticeT:null, keyPanelOpen:false,
     micPath:"", micState:"", micRaw:false, workletT:null, openT:null, diagT:null,
     subOnly:true, pipe:"voice", subFail:false, gotInText:false, trQ:[], trBusy:false, trHist:[],
+    trActive:null, trMergeMax:0,
     lastInT:"", lastInAt:0, sessSub:false,
     lit:true, thinkOk:null, txN:0, trT:null,
     trHoldUntil:0, trPaceUntil:0, quotaN:0, trHoldNotice:false, subMiss:0,
@@ -2482,9 +2486,22 @@
     if (t && S.want && textPipe()) queueTranslate(t, "");
   }
 
+  /* gemini-transcribe-live-1 이 가끔 뱉는 군더기 기호(코드블록 울타리·LaTeX 달러·마크다운 강조)만
+     가볍게 걷어 낸다. 실제로 한 말(낱말·숫자·문장부호)은 건드리지 않는다. */
+  function cleanHeard(t){
+    var s = String(t || "");
+    if (!s || !/[`*$#\\]/.test(s)) return s;
+    s = s.replace(/```[A-Za-z0-9_+-]*/g, " ");    /* ``` · ```json 울타리 */
+    s = s.replace(/\$\$?/g, " ");                 /* $n=1$ · $$…$$ 의 달러 구분자 */
+    s = s.replace(/\\[A-Za-z]+/g, " ");           /* \frac · \times 같은 LaTeX 명령 */
+    s = s.replace(/[*_`#]+/g, " ");               /* 마크다운 강조·제목 */
+    s = s.replace(/[ \t]{2,}/g, " ").replace(/\s+([,.;:!?])/g, "$1");
+    return s.replace(/^\s+/, "");
+  }
+
   /* partial transcript: 첫 글자가 나오는 순간부터 전광판에 살아 있게 갱신한다. */
   function showInterim(text){
-    var t = String(text || "");
+    var t = cleanHeard(text);
     if (!t) return;
     newTurnIfClosed();
     var prev = S.part;
@@ -2597,7 +2614,7 @@
 
   /* 문장(확정 자막)이 날아오면: 앞 자막이 이미 다 나온 경우에만 전광판을 비운다. */
   function onSubtitleIn(text, code){
-    var t = String(text || "").trim();
+    var t = cleanHeard(text).trim();
     if (!t) return;
     /* 같은 문장이 두 경로(inputTranscription · 모델 글자 조각)로 겹처 오는 것을 막는다. */
     if (t === S.lastInT && Date.now() - (S.lastInAt || 0) < 6000) return;
@@ -2728,7 +2745,7 @@
   function queueTranslate(text, code){
     var t = String(text || "");
     S.trQ.push({ q: t, code: code || "", chunks: splitChunks(t), ci: 0, acc: "", total: "", done: [], qretry: false });
-    while (S.trQ.length > 5) S.trQ.shift();   /* 밀리면 오래된 문장부터 버린다(자막은 최신이 중요) */
+    while (S.trQ.length > 5 && trDropOldest()){}   /* 밀리면 오래된 문장부터 버린다(자막·최신이 중요) */
     pumpTranslate();
   }
 
@@ -2742,11 +2759,34 @@
   function trWaitLeft(){ return Math.max(0, (S.trHoldUntil || 0) - Date.now()); }
   function trPaceLeft(){ return Math.max(0, (S.trPaceUntil || 0) - Date.now()); }
 
-  /* 밀린 번역 큐를 최신 몇 문장만 남기고 정리한다(오래된 문장은 화면에도 못 띄운 채 버려진다). */
-  function trimQueue(){
-    var it = S.trQ[0];
-    if (!it) return;
-    if (S.trQ.length > 2) S.trQ = [it, S.trQ[S.trQ.length - 1]];
+  /* 밀린 번역 큐에서 가장 오래된 문장 하나를 버린다. 지금 번역 중인 문장은 버리지 않는다
+     (요청이 도는 중에 걷어 내면 그 응답이 유실된다). */
+  function trDropOldest(){
+    var act = S.trActive || [], i;
+    for (i = 0; i < S.trQ.length; i++){
+      if (act.indexOf(S.trQ[i]) >= 0) continue;
+      S.trQ.splice(i, 1);
+      return true;
+    }
+    return false;
+  }
+
+  /* 지금 한 번에 보낼 묶음을 고른다: 앞에서부터, 아직 시작 안 한 같은 방향(같은 code)의 문장들을
+     maxChars 안에서 합친다. 다섯 문장이 밀려도 이렇게 하면 요청 한 번으로 전부 따라잡는다. */
+  function trTakeGroup(maxChars){
+    var head = S.trQ[0], g = [], left = Math.max(1, maxChars || TX_MERGE_MAX), i, it, n;
+    if (!head) return g;
+    for (i = 0; i < S.trQ.length; i++){
+      it = S.trQ[i];
+      if (it.ci > 0) break;                     /* 조각 번역이 이미 시작된 문장은 그대로 둔다 */
+      if (i > 0 && String(it.code || "") !== String(head.code || "")) break;   /* 방향이 다르면 섞지 않는다 */
+      n = String(it.q || "").length + (g.length ? 1 : 0);
+      if (g.length && n > left) break;
+      g.push(it);
+      left -= n;
+      if (left <= 0) break;
+    }
+    return g;
   }
 
   /* 429(무료 등급 분당 한도)나 일시 오류: 음성 폴백(mute)으로 넘어가지 않고,
@@ -2757,7 +2797,9 @@
     var wait = TR_BACKOFF[Math.min(S.quotaN - 1, TR_BACKOFF.length - 1)];
     S.trHoldUntil = Date.now() + wait;
     S.trBusy = false;
-    if (S.trQ[0] === it) trimQueue();          /* 밀린 큐 정리 — 최신 문장만 남긴다 */
+    S.trActive = null;
+    /* 429 백오프 동안 밀린 문장은 버리지 않는다 — 재개할 때 하나로 합쳐(최대 500자) 한 번에 따라잡는다. */
+    S.trMergeMax = TX_MERGE_HOLD;
     /* 부분 번역도 같은 시간만큼 쉰다(문장 번역이 먼저 한도를 되찾게). */
     pvCancel(); pvAbort();
     S.pvPause = Date.now() + Math.max(wait, 3000);
@@ -2770,9 +2812,9 @@
 
   function pumpTranslate(){
     if (S.trBusy || !S.want) return;
+    while (S.trQ.length && S.trQ[0].ci >= S.trQ[0].chunks.length) S.trQ.shift();   /* 다 보낸 문장은 걷어 낸다 */
     var it = S.trQ[0];
     if (!it) return;
-    if (it.ci >= it.chunks.length){ S.trQ.shift(); return pumpTranslate(); }
     /* 한도에 걸려 쉬는 중이면 시간이 될 때까지 다시 보내지 않는다(폴백으로 넘어가지 않는다). */
     if (trWaitLeft() > 0){ pumpLater(trWaitLeft()); return; }
     /* 무료 등급 분당 한도를 넘기지 않게: 최근 1분 요청이 상한에 닿았으면 자리가 날 때까지 기다린다. */
@@ -2785,9 +2827,15 @@
     }
     if (trPaceLeft() > 0){ pumpLater(trPaceLeft()); return; }
     if (S.trHoldNotice){ S.trHoldNotice = false; notice("번역을 다시 이어 갑니다."); }
+    /* 밀린 문장이 여럿이면 하나로 합쳐 요청 한 번에 번역한다 — 대기 5 가 쌓여도 1번에 따라잡는다. */
+    var group = trTakeGroup(S.trMergeMax || TX_MERGE_MAX);
+    S.trMergeMax = 0;
     S.trBusy = true;
-    var tok = S.token, piece = it.chunks[it.ci];
+    var tok = S.token;
+    if (group.length > 1) return trMerged(group, tok);
+    var piece = it.chunks[it.ci];
     it.acc = "";
+    S.trActive = [it];
     S.txN++;
     setTurn("translate");
     translateStream({ q: piece, code: it.code, cont: it.ci > 0, ctx: it.done, ctl: null },
@@ -2797,6 +2845,7 @@
         appendOut(p);
       }, function(err){
         S.trBusy = false;
+        S.trActive = null;
         if (tok !== S.token || !S.want) return;
         if (S.trQ[0] !== it){ if (S.trQ.length) pumpTranslate(); return; }
         if (err){
@@ -2836,6 +2885,63 @@
         }
         if (S.trQ.length) pumpTranslate();
         else pvTouch();          /* 확정 번역이 끝나면 멈춰 있던 꼬리 부분 번역을 다시 이어 간다 */
+      });
+  }
+
+  /* 밀린 문장 여러 개를 한 번의 요청으로 번역한다(병합 번역).
+     받은 글자는 그대로 전광판에 이어 붙이고, 기록에는 보낸 문장들을 합쳐 한 줄로 남긴다.
+     한도(429)로 쉬는 동안 쌓인 큐도 재개할 때 이 경로로 한꺼번에 따라잡아 유실이 없다. */
+  function trMerged(group, tok){
+    var head = group[0], i, q = [], acc = "";
+    for (i = 0; i < group.length; i++) q.push(String(group[i].q || ""));
+    var text = q.join(" ").replace(/\s+/g, " ").trim();
+    S.trActive = group;
+    S.txN += group.length;
+    setTurn("translate");
+    translateStream({ q: text, code: head.code, cont: false,
+                      ctx: (head.done && head.done.length) ? head.done : null, ctl: null },
+      tok, function(p){
+        if (tok !== S.token || !S.want || S.trQ.indexOf(head) < 0) return;   /* 늦게 온 글자는 버린다 */
+        acc += p;
+        appendOut(p);
+      }, function(err){
+        S.trBusy = false;
+        S.trActive = null;
+        if (tok !== S.token || !S.want) return;
+        if (S.trQ.indexOf(head) < 0){ if (S.trQ.length) pumpTranslate(); return; }
+        if (err){
+          /* 한도(429·403)는 일시적인 것이다 — 묶음을 버리지 않고 쉬었다 그대로 잇는다. */
+          if (err.kind === "quota"){ quotaRest(head); return; }
+          if (err.kind === "model"){
+            S.trErr = (S.trErr || 0) + 1;
+            subFailTo("글자 번역 모델을 쓸 수 없어, 음성은 끈 채 통역 모델로 이어 갈게요.");
+            return;
+          }
+          if (!head.nretry){
+            head.nretry = true;
+            clearTimeout(S.trT);
+            S.trT = setTimeout(function(){ S.trT = null; pumpTranslate(); }, 700);
+            return;
+          }
+          S.trErr = (S.trErr || 0) + 1;
+          renderDiag();
+          notice("번역 글이 잠깐 안 왔어요. 다음 문장부터 다시 해 볼게요.");
+        } else {
+          S.quotaN = 0; S.trHoldUntil = 0; S.trPaceUntil = 0;
+        }
+        /* 묶음은 통째로 처리된 것으로 본다(이미 나온 글자는 화면에 남아 있다). */
+        for (i = 0; i < group.length; i++){
+          var k = S.trQ.indexOf(group[i]);
+          if (k >= 0) S.trQ.splice(k, 1);
+        }
+        if (acc){
+          var jq = q.join(" ");
+          S.trHist.push({ q: jq, a: acc });
+          while (S.trHist.length > 4) S.trHist.shift();
+          pushHist({ q: jq, a: acc, tag: modeTag(), at: Date.now() });
+        }
+        if (S.trQ.length) pumpTranslate();
+        else pvTouch();
       });
   }
 
@@ -2929,11 +3035,12 @@
   function pvOn(){
     if (!textPipe() || S.subFail) return false;
     if (S.trBusy) return false;                        /* 확정 번역이 도는 중이면 양보 */
+    if (S.trQ && S.trQ.length) return false;           /* 확정 번역이 밀려 있다 — 부분 번역은 자리를 빈다 */
     if (Date.now() < (S.pvPause || 0)) return false;
     if (trWaitLeft() > 0) return false;                /* 번역 한도로 쉬는 중 — 부분 번역도 같이 쉰다 */
     if (Date.now() - (S.cmAt || 0) < PV_YIELD) return false;   /* 방금 확정 문장을 보냈다 — 잠깐 양보 */
     if ((S.pvCount || 0) >= PV_MAX) return false;
-    if (reqRecent() >= PV_RPM - PV_RESERVE) return false;   /* 확정 번역 몫을 남겨 둔다(무료 15 RPM) */
+    if (reqRecent() >= PV_YIELD_N) return false;       /* 최근 1분에 요청이 많다 — 무료 한도는 확정 번역 몫 */
     if (S.mode === "listen" && isKoText(heardTail())) return false;   /* 내가 한국어면 번역하지 않는다 */
     return true;
   }
@@ -3098,7 +3205,7 @@
     if (S.subFail || !S.want) return;
     S.subFail = true;
     S.pipe = "mute";
-    S.trQ = []; S.trBusy = false;
+    S.trQ = []; S.trBusy = false; S.trActive = null; S.trMergeMax = 0;
     S.trHoldUntil = 0; S.trPaceUntil = 0; S.quotaN = 0; S.trHoldNotice = false;
     S.cmHold = ""; clearTimeout(S.cmHT); S.cmHT = null;
     clearTimeout(S.trT); S.trT = null;
@@ -3299,6 +3406,7 @@
     S.pipe = subtitleOn() ? "text" : "voice";
     S.sessSub = subtitleOn();
     S.subFail = false; S.trQ = []; S.trBusy = false; S.trHist = []; S.gotInText = false;
+    S.trActive = null; S.trMergeMax = 0;
     S.lastInT = ""; S.lastInAt = 0;
     S.txN = 0; S.pvN = 0; S.pvPause = 0; S.pvCool = 0; S.reqT = []; S.echoN = 0; S.cuts = 0;
     S.rxN = 0; S.trErr = 0;
@@ -3377,7 +3485,7 @@
     var was = S.want;
     S.want = false;
     S.token++;
-    S.trQ = []; S.trBusy = false; S.subFail = false;
+    S.trQ = []; S.trBusy = false; S.subFail = false; S.trActive = null; S.trMergeMax = 0;
     S.trHoldUntil = 0; S.trPaceUntil = 0; S.quotaN = 0; S.trHoldNotice = false; S.subMiss = 0;
     S.cmHold = ""; clearTimeout(S.cmHT); S.cmHT = null;
     S.muteIn = ""; S.muteUsed = 0; S.muteSubN = 0;
