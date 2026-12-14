@@ -621,7 +621,7 @@
       if (S.running) setState("live", "듣는 중"); else setState("off", "멈춤");
     }).then(function(){
       pumping = false;
-      setBusy(false, false);
+      setBusy(job.manual, false);
       if (queue.length) pump();
     });
   }
