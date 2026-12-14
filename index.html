@@ -257,7 +257,7 @@
   }
 
   .out{
-    display:flex;align-items:center;min-height:1.2em;
+    display:flex;align-items:center;min-height:1.2em;max-height:52vh;overflow-y:auto;
     font-size:clamp(33px,9.6vw,58px);font-weight:800;line-height:1.17;
     letter-spacing:-.025em;color:var(--res);
     word-break:keep-all;overflow-wrap:anywhere;
@@ -653,6 +653,7 @@
     }
     outEl.className = sizeClass(text);
     outEl.textContent = text;
+    try { outEl.scrollTop = outEl.scrollHeight || 0; } catch(e){}
   }
 
   function langFor(text){
@@ -835,7 +836,11 @@
 
   var WORKLET_CODE =
     "class CapWorklet extends AudioWorkletProcessor{" +
-    "process(inputs){var ch=inputs[0]&&inputs[0][0];if(ch){this.port.postMessage(ch.slice(0));}return true;}} " +
+    "constructor(){super();this.buf=new Float32Array(1600);this.n=0;}" +
+    "process(inputs){var ch=inputs[0]&&inputs[0][0];if(!ch)return true;" +
+    "var i=0;while(i<ch.length){var take=Math.min(ch.length-i,1600-this.n);" +
+    "this.buf.set(ch.subarray(i,i+take),this.n);this.n+=take;i+=take;" +
+    "if(this.n>=1600){this.port.postMessage(this.buf.slice(0));this.n=0;}}return true;}} " +
     "registerProcessor('cap',CapWorklet);";
 
   function startMic(stream){
