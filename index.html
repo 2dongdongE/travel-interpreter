@@ -671,6 +671,7 @@
   function openKey(open){
     S.keyPanelOpen = open !== false;
     keyPanel.hidden = !S.keyPanelOpen;
+    ctaKey.hidden = !!S.key || S.keyPanelOpen;
     if (S.keyPanelOpen){
       try { keyInput.value = S.key || ""; } catch(e){}
       try { keyInput.focus(); } catch(e){}
@@ -681,7 +682,7 @@
     var has = !!S.key;
     keyBadge.className = "keybadge " + (has ? "ok" : "none");
     keyBadgeText.textContent = has ? "키 연결됨" : "키 없음";
-    ctaKey.hidden = has;
+    ctaKey.hidden = has || S.keyPanelOpen;
     if (has && S.keyPanelOpen) openKey(false);
   }
 
@@ -730,7 +731,7 @@
     }
     pairEl.textContent = pairText();
     talkLangs.hidden = S.mode !== "talk";
-    camWrap.hidden = S.mode !== "camera";
+    showCam();
 
     var chips = document.querySelectorAll(".tlk");
     for (var j = 0; j < chips.length; j++){
@@ -750,6 +751,10 @@
     if (!S.want){ setHeard(""); setOut(""); }
     lsSet(K_MODE, S.mode);
     lsSet(K_TALK, S.talk);
+  }
+
+  function showCam(){
+    camWrap.hidden = !(S.mode === "camera" && S.want && !!S.camStream);
   }
 
   (function bindModes(){
@@ -1297,6 +1302,7 @@
       if (S.mode === "camera"){
         S.camStream = st;
         attachCam(st);
+        showCam();
       }
       startMic(st);
       openSession(tok);
@@ -1307,6 +1313,7 @@
       updateToggle();
       setState("off", "멈춤");
       setHeard("");
+      showCam();
       releaseWake();
       var name = (e && e.name) || "";
       if (S.mode === "camera" && /NotAllowed|Permission|NotFound|NotReadable|Overconstrained/i.test(name)){
@@ -1331,6 +1338,7 @@
     S.stream = null;
     S.camStream = null;
     try { camEl.srcObject = null; } catch(e){}
+    showCam();
     teardownAudio();
     updateToggle();
     setState("off", "멈춤");
