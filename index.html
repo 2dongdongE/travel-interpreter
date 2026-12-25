@@ -506,7 +506,7 @@
   <header class="hd">
     <div class="hdline">
       <span class="tag">Travel Interpreter · Live</span>
-      <span class="tag dim">KR · v9 스피커 출력</span>
+      <span class="tag dim">KR · v10 소리 키움</span>
     </div>
     <div class="hrow">
       <div>
@@ -699,8 +699,8 @@
   var $ = function(id){ return document.getElementById(id); };
 
   var K_KEY = "tr.gemini_key", K_MODE = "tr.mode.v3", K_TALK = "tr.talk.v3", K_HIST = "ti.hist.v2", K_MIC = "tr.mic.v1";
-  var K_SUB = "tr.sub.v1", K_LIT = "tr.lit.v1", K_VOL = "tr.vol.v1";
-  var VOL_MIN = 0.5, VOL_MAX = 5, VOL_STEP = 0.5, VOL_DEF = 2;
+  var K_SUB = "tr.sub.v1", K_LIT = "tr.lit.v1", K_VOL = "tr.vol.v2";
+  var VOL_MIN = 0.5, VOL_MAX = 6, VOL_STEP = 0.5, VOL_DEF = 3;
   var HIST_MAX = 10;
   var WS_BASE = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
   var M_TRANSLATE = "models/gemini-4-live-translate";
@@ -768,7 +768,7 @@
     vadOff:false, vadTried:false, vadDenied:false, vadMs:350,
     reconnectT:null, watchT:null, wake:null, noticeT:null, keyPanelOpen:false,
     micPath:"", micState:"", micRaw:false, workletT:null, openT:null, diagT:null,
-    subOnly:true, outVol:2, pipe:"voice", subFail:false, gotInText:false, trQ:[], trBusy:false, trHist:[],
+    subOnly:true, outVol:3, pipe:"voice", subFail:false, gotInText:false, trQ:[], trBusy:false, trHist:[],
     trActive:null, trMergeMax:0,
     lastInT:"", lastInAt:0, sessSub:false,
     lit:true, thinkOk:null, txN:0, trT:null,
@@ -1712,6 +1712,11 @@
       S.outGain.gain.value = 1;
       S.outGain.connect(S.outDest);
       spkOutEl.srcObject = S.outDest.stream;
+      /* 안드로이드는 마이크를 잡고 있으면 출력이 수화부로 가기 쉽다.
+         지원하는 기기면 스피커를 콕 집어 내보낸다(안 되면 그냥 둔다). */
+      try {
+        if (typeof spkOutEl.setSinkId === "function") spkOutEl.setSinkId("speaker").catch(function(){});
+      } catch(e){}
       spkOutEl.muted = false;
       spkOutEl.volume = 1;
       var pr = spkOutEl.play();
@@ -1773,7 +1778,9 @@
       var v = (bin.charCodeAt(i * 2 + 1) << 8) | bin.charCodeAt(i * 2);
       if (v >= 32768) v -= 65536;
       var xs = v / 32768;
-      f32[i] = volG > 1.001 ? Math.tanh(xs * volG) : xs * volG;
+      /* 배수만큼 키우고 tanh로 부드럽게 막는다. 작은 목소리도 들리도록
+         약한 신호는 더 키워 주는 곡선이 필요해 tanh(x·g)에 g를 크게 잡는다. */
+      f32[i] = volG > 1.001 ? Math.tanh(xs * volG * 1.2) : xs * volG;
     }
     var buf;
     try { buf = S.outCtx.createBuffer(1, n, 24000); } catch(e){ return; }
