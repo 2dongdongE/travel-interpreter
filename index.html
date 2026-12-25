@@ -345,6 +345,15 @@
   .speak svg{width:15px;height:15px;stroke:var(--mint);fill:none;stroke-width:1.8;stroke-linecap:round}
   .brow .hint{font-size:11.5px;color:var(--dim);margin-left:auto;text-align:right;line-height:1.4}
 
+  /* 앱 소리 크기: 기기 볼륨을 못 올려도 앱 안에서 직접 키우고 줄인다 */
+  .volrow{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:12px;color:var(--dim)}
+  .volrow .vlab{font-size:11.5px}
+  .volrow .vval{min-width:46px;text-align:center;color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+  .vbtn{appearance:none;cursor:pointer;border:1px solid var(--line-2);background:var(--panel-2);
+    color:var(--ink);border-radius:8px;width:36px;height:32px;font-family:inherit;font-size:17px;line-height:1;
+    display:inline-flex;align-items:center;justify-content:center}
+  .vbtn:active{transform:scale(.96)}
+
   .notice{
     display:flex;align-items:center;gap:8px;margin-top:10px;
     border:1px solid var(--line-2);border-left:3px solid var(--amber);
@@ -497,7 +506,7 @@
   <header class="hd">
     <div class="hdline">
       <span class="tag">Travel Interpreter · Live</span>
-      <span class="tag dim">KR · v7 카메라 음성</span>
+      <span class="tag dim">KR · v8 앱 소리</span>
     </div>
     <div class="hrow">
       <div>
@@ -596,6 +605,13 @@
         <span class="hint" id="modeHint">상대가 무슨 말을 해도 한국어로</span>
       </div>
 
+      <div class="volrow" id="volRow" role="group" aria-label="앱 소리 크기">
+        <span class="vlab">앱 소리</span>
+        <button class="vbtn" id="volDown" type="button" aria-label="소리 작게">−</button>
+        <span class="vval" id="volVal">200%</span>
+        <button class="vbtn" id="volUp" type="button" aria-label="소리 크게">+</button>
+      </div>
+
       <div class="notice" id="notice" hidden>
         <span id="noticeText"></span>
         <button id="noticeClose" type="button">닫기</button>
@@ -681,7 +697,8 @@
   var $ = function(id){ return document.getElementById(id); };
 
   var K_KEY = "tr.gemini_key", K_MODE = "tr.mode.v3", K_TALK = "tr.talk.v3", K_HIST = "ti.hist.v2", K_MIC = "tr.mic.v1";
-  var K_SUB = "tr.sub.v1", K_LIT = "tr.lit.v1";
+  var K_SUB = "tr.sub.v1", K_LIT = "tr.lit.v1", K_VOL = "tr.vol.v1";
+  var VOL_MIN = 0.5, VOL_MAX = 5, VOL_STEP = 0.5, VOL_DEF = 2;
   var HIST_MAX = 10;
   var WS_BASE = "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent";
   var M_TRANSLATE = "models/gemini-4-live-translate";
@@ -749,7 +766,7 @@
     vadOff:false, vadTried:false, vadDenied:false, vadMs:350,
     reconnectT:null, watchT:null, wake:null, noticeT:null, keyPanelOpen:false,
     micPath:"", micState:"", micRaw:false, workletT:null, openT:null, diagT:null,
-    subOnly:true, pipe:"voice", subFail:false, gotInText:false, trQ:[], trBusy:false, trHist:[],
+    subOnly:true, outVol:2, pipe:"voice", subFail:false, gotInText:false, trQ:[], trBusy:false, trHist:[],
     trActive:null, trMergeMax:0,
     lastInT:"", lastInAt:0, sessSub:false,
     lit:true, thinkOk:null, txN:0, trT:null,
@@ -791,6 +808,7 @@
   var dRx = $("dRx");
   var subOnlyEl = $("subOnly"), subOnlyText = $("subOnlyText"), subRowEl = $("subRow");
   var litOnEl = $("litOn"), litOnText = $("litOnText");
+  var volValEl = $("volVal"), volUpEl = $("volUp"), volDownEl = $("volDown");
 
   var canSpeak = (typeof window.speechSynthesis !== "undefined") &&
                  (typeof window.SpeechSynthesisUtterance !== "undefined");
@@ -808,7 +826,16 @@
     S.micRaw = lsGet(K_MIC) === "1";
     S.subOnly = lsGet(K_SUB) !== "0";   /* 처음 쓰는 사람은 자막 전용(음성 꺼짐)으로 시작 */
     S.lit = lsGet(K_LIT) !== "0";        /* 직역 우선이 기본 — 어순을 살려 빨리 띄운다 */
+    var vv = parseFloat(lsGet(K_VOL));
+    S.outVol = isFinite(vv) ? clampVol(vv) : VOL_DEF;
   }
+
+  /* ── 앱 소리 크기 ──────────────────────
+     기기 미디어 볼륨을 못 올리는 상황에서도 앱이 직접 소리를 키운다.
+     모델 음성(PCM)은 받은 샘플에 배수를 곱하고 tanh 로 부드럽게 눌러
+     찢어지는 소리를 막는다. 읽어 주기(speechSynthesis)는 0~1 사이만 받아
+     1을 넘는 배수는 1로 잘라 낸다. */
+  function clampVol(v){ return Math.max(VOL_MIN, Math.min(VOL_MAX, Math.round(v * 2) / 2)); }
 
   /* ── 자막 전용 여부 ────────────────────────
      카메라는 사용자가 "잘 된다"고 한 화면이라 건들지 않는다(항상 음성).
@@ -857,8 +884,21 @@
       : "매끄럽게: 다음 문장부터 다듬어 보여 줍니다.");
   });
 
-  /* ── 상태 · 안내 ──────────────────────── */
-  function setState(kind, text){
+  /* ── 앱 소리 크기 단추 ────────────────── */
+  function renderVol(){
+    if (volValEl) volValEl.textContent = Math.round((S.outVol || 1) * 100) + "%";
+  }
+  function setVol(v){
+    S.outVol = clampVol(v);
+    lsSet(K_VOL, String(S.outVol));
+    renderVol();
+    notice("앱 소리 " + Math.round(S.outVol * 100) + "%" +
+      (S.outVol > 1 ? " — 기기 볼륨이 낮아도 이 배수만큼 키워서 들려줍니다." : "."), true);
+  }
+  if (volUpEl) volUpEl.addEventListener("click", function(){ setVol((S.outVol || 1) + VOL_STEP); });
+  if (volDownEl) volDownEl.addEventListener("click", function(){ setVol((S.outVol || 1) - VOL_STEP); });
+
+  /* ── 상태 · 안내 ──────────────────────── */  function setState(kind, text){
     var cls = "state" + (kind ? " " + kind : "");
     if (stateEl.className === cls && stateText.textContent === text) return;
     stateEl.className = cls;
@@ -1692,10 +1732,12 @@
     S.turnAudio = true;
     renderDiag();
     var f32 = new Float32Array(n);
+    var volG = S.outVol || 1;
     for (i = 0; i < n; i++){
       var v = (bin.charCodeAt(i * 2 + 1) << 8) | bin.charCodeAt(i * 2);
       if (v >= 32768) v -= 65536;
-      f32[i] = v / 32768;
+      var xs = v / 32768;
+      f32[i] = volG > 1.001 ? Math.tanh(xs * volG) : xs * volG;
     }
     var buf;
     try { buf = S.outCtx.createBuffer(1, n, 24000); } catch(e){ return; }
@@ -1780,6 +1822,7 @@
       var u = new SpeechSynthesisUtterance(text);
       u.lang = "ko-KR";
       u.rate = 1.0;                     /* 카메라 답은 또렷하게 — 기본 속도 */
+      u.volume = Math.max(0, Math.min(1, S.outVol || 1));
       var voices = window.speechSynthesis.getVoices() || [], i;
       for (i = 0; i < voices.length; i++){
         if ((voices[i].lang || "").toLowerCase().indexOf("ko") === 0){ u.voice = voices[i]; break; }
@@ -3854,6 +3897,7 @@
       var u = new SpeechSynthesisUtterance(text);
       u.lang = SPK[lang] || "en-US";
       u.rate = 0.96;
+      u.volume = Math.max(0, Math.min(1, S.outVol || 1));
       var want = (SPK[lang] || "en").split("-")[0].toLowerCase();
       var voices = window.speechSynthesis.getVoices() || [];
       for (var i = 0; i < voices.length; i++){
@@ -4054,6 +4098,7 @@
   renderKey();
   renderMode();
   renderSub();
+  renderVol();
   renderHist();
   updateToggle();
   setState("off", "멈춤");
