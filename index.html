@@ -506,7 +506,7 @@
   <header class="hd">
     <div class="hdline">
       <span class="tag">Travel Interpreter · Live</span>
-      <span class="tag dim">KR · v8 앱 소리</span>
+      <span class="tag dim">KR · v9 스피커 출력</span>
     </div>
     <div class="hrow">
       <div>
@@ -690,6 +690,8 @@
   </div>
 </div>
 
+<audio id="spkOut" playsinline hidden></audio>
+
 <script>
 (function(){
   "use strict";
@@ -755,7 +757,7 @@
     mode:"listen", talk:"en", key:"", typeLang:"en",
     want:false, wsOk:false, token:0, attempt:0, lastMsg:0,
     ws:null, stream:null, camStream:null,
-    inCtx:null, outCtx:null, srcNode:null, inNode:null, gainNode:null, inRate:16000,
+    inCtx:null, outCtx:null, outGain:null, outDest:null, srcNode:null, inNode:null, gainNode:null, inRate:16000,
     raw:[], head:0, nextStart:0, srcs:[], micOn:false,
     videoT:0, canvas:null, camCtx2d:null,
     camZoomAt:null, camZoomIdx:0, camFocusRefused:false, camHi:false, camZoomWarned:false, camZoomOrg:null,
@@ -797,6 +799,7 @@
   var camFocusDot = $("camFocus"), camZoomEl = $("camZoom");
   var talkLangs = $("talkLangs"), typeLangs = $("typeLangs");
   var speakEl = $("speak");
+  var spkOutEl = $("spkOut");
   var qEl = $("q"), goEl = $("go");
   var histEl = $("hist"), histEmpty = $("histEmpty"), histCount = $("histCount");
   var micBar = $("micBar"), micVal = $("micVal"), diagBody = $("diagBody"), diagToggle = $("diagToggle");
@@ -1669,7 +1672,10 @@
   /* 출력 컨텍스트를 살려 본다. 손짓 안에서 부르면 안드로이드에서도 확실히 풀린다. */
   function wakeOut(){
     if (!S.outCtx) return false;
-    if (S.outCtx.state === "running") return true;
+    if (S.outCtx.state === "running"){
+      if (spkOutEl && S.outDest && spkOutEl.paused){ try { var pp = spkOutEl.play(); if (pp && pp.catch) pp.catch(function(){}); } catch(e){} }
+      return true;
+    }
     if (S.outCtx.state === "closed") return false;
     if (S.outCtx.resume){
       try {
@@ -1677,9 +1683,14 @@
         if (p && typeof p.catch === "function") p.catch(function(){});
       } catch(e){}
     }
+    if (spkOutEl && S.outDest && spkOutEl.paused){ try { var pp2 = spkOutEl.play(); if (pp2 && pp2.catch) pp2.catch(function(){}); } catch(e){} }
     return S.outCtx.state === "running";
   }
 
+  /* 출력 컨텍스트를 만든다. 안드로이드 크롬은 마이크를 잡고 있는 동안 WebAudio 출력을
+     수화부(통화 음량)로 보내 "소리가 너무 작다"는 증상이 된다(실제 제보). 그래서
+     소리를 MediaStream 으로 받아 <audio> 태그로 재생해 일반 미디어 음량·스피커로 내보낸다.
+     오디오 태그를 못 쓰면 예전처럼 destination 으로 바로 낸다. */
   function initOut(){
     if (S.outCtx && S.outCtx.state === "closed") S.outCtx = null;
     if (S.outCtx) { wakeOut(); return; }
@@ -1688,6 +1699,30 @@
     try { S.outCtx = new AC(); } catch(e){ S.outCtx = null; return; }
     wakeOut();
     S.nextStart = 0;
+    setupOutRoute();
+  }
+
+  function setupOutRoute(){
+    S.outGain = null; S.outDest = null;
+    if (!S.outCtx || !spkOutEl) return;
+    try {
+      if (!S.outCtx.createMediaStreamDestination) return;
+      S.outDest = S.outCtx.createMediaStreamDestination();
+      S.outGain = S.outCtx.createGain();
+      S.outGain.gain.value = 1;
+      S.outGain.connect(S.outDest);
+      spkOutEl.srcObject = S.outDest.stream;
+      spkOutEl.muted = false;
+      spkOutEl.volume = 1;
+      var pr = spkOutEl.play();
+      if (pr && typeof pr.catch === "function") pr.catch(function(){ dropOutRoute(); });
+    } catch(e){ dropOutRoute(); }
+  }
+
+  function dropOutRoute(){
+    try { if (S.outGain) S.outGain.disconnect(); } catch(e){}
+    S.outGain = null; S.outDest = null;
+    try { if (spkOutEl) spkOutEl.srcObject = null; } catch(e){}
   }
 
   /* 진단 한 줄: 이번 세션에 모델 소리가 몇 조각 왔고 몇 조각을 실제로 냈는지 + 출력 상태. */
@@ -1695,6 +1730,7 @@
     if (!S.want) return "소리 —";
     if (!audioPlays()) return "소리 자막 전용(음성 끔)";
     var t = "오디오 받음 " + (S.rxAudio || 0) + " · 재생 " + (S.playAudio || 0) + " · 출력 " + outStateText();
+    t += " · 길 " + (S.outGain ? "스피커" : "기본");
     if (S.sayN) t += " · 읽어줌 " + S.sayN;
     return t;
   }
@@ -1749,7 +1785,7 @@
     }
     var src;
     try { src = S.outCtx.createBufferSource(); } catch(e){ return; }
-    try { src.buffer = buf; src.connect(S.outCtx.destination); } catch(e){ return; }
+    try { src.buffer = buf; src.connect(S.outGain || S.outCtx.destination); } catch(e){ return; }
     var now = S.outCtx.currentTime || 0;
     /* 첫 조각은 35ms 만 미루고 바로 내보내고, 뒤따르는 조각은 큐에 이어 붙인다. */
     var t = Math.max(now + 0.035, S.nextStart || 0);
@@ -3723,10 +3759,13 @@
     try { if (S.srcNode) S.srcNode.disconnect(); } catch(e){}
     try { if (S.gainNode) S.gainNode.disconnect(); } catch(e){}
     try { if (S.inCtx && S.inCtx.close) S.inCtx.close(); } catch(e){}
+    try { if (S.outGain) S.outGain.disconnect(); } catch(e){}
     try { if (S.outCtx && S.outCtx.close) S.outCtx.close(); } catch(e){}
     clearTimeout(S.workletT); S.workletT = null;
     S.inNode = null; S.srcNode = null; S.gainNode = null;
     S.inCtx = null; S.outCtx = null;
+    S.outGain = null; S.outDest = null;
+    try { if (spkOutEl) spkOutEl.srcObject = null; } catch(e){}
     S.rebuildMic = null;
     S.raw = []; S.head = 0; S.nextStart = 0; S.srcs = [];
     S.micOn = false;
