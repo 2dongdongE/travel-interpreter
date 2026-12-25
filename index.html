@@ -506,7 +506,7 @@
   <header class="hd">
     <div class="hdline">
       <span class="tag">Travel Interpreter · Live</span>
-      <span class="tag dim">KR · v10 소리 키움</span>
+      <span class="tag dim">KR · v11 파일 재생</span>
     </div>
     <div class="hrow">
       <div>
@@ -768,7 +768,7 @@
     vadOff:false, vadTried:false, vadDenied:false, vadMs:350,
     reconnectT:null, watchT:null, wake:null, noticeT:null, keyPanelOpen:false,
     micPath:"", micState:"", micRaw:false, workletT:null, openT:null, diagT:null,
-    subOnly:true, outVol:3, pipe:"voice", subFail:false, gotInText:false, trQ:[], trBusy:false, trHist:[],
+    subOnly:true, outVol:3, wavQ:[], wavPend:[], wavPendN:0, wavT:null, wavBusy:false, wavCur:null, pipe:"voice", subFail:false, gotInText:false, trQ:[], trBusy:false, trHist:[],
     trActive:null, trMergeMax:0,
     lastInT:"", lastInAt:0, sessSub:false,
     lit:true, thinkOk:null, txN:0, trT:null,
@@ -1687,10 +1687,11 @@
     return S.outCtx.state === "running";
   }
 
-  /* 출력 컨텍스트를 만든다. 안드로이드 크롬은 마이크를 잡고 있는 동안 WebAudio 출력을
-     수화부(통화 음량)로 보내 "소리가 너무 작다"는 증상이 된다(실제 제보). 그래서
-     소리를 MediaStream 으로 받아 <audio> 태그로 재생해 일반 미디어 음량·스피커로 내보낸다.
-     오디오 태그를 못 쓰면 예전처럼 destination 으로 바로 낸다. */
+  /* ── 오디오: 재생 ──────────────────────
+     안드로이드 크롬은 마이크를 잡은 페이지의 WebAudio·MediaStream 소리를
+     '통화 소리'로 분류해 폰의 미디어 음량 버튼과 따로 움직였다(실제 제보).
+     그래서 받은 PCM 조각을 모아 WAV 파일로 묶고 <audio> 로 재생한다 —
+     평범한 음악 파일 재생이라 미디어 음량 슬라이더와 그대로 연동된다. */
   function initOut(){
     if (S.outCtx && S.outCtx.state === "closed") S.outCtx = null;
     if (S.outCtx) { wakeOut(); return; }
@@ -1699,52 +1700,71 @@
     try { S.outCtx = new AC(); } catch(e){ S.outCtx = null; return; }
     wakeOut();
     S.nextStart = 0;
-    setupOutRoute();
   }
 
-  function setupOutRoute(){
-    S.outGain = null; S.outDest = null;
-    if (!S.outCtx || !spkOutEl) return;
+  function wavUrl(f32, rate){
+    var n = f32.length, i;
+    var buf = new ArrayBuffer(44 + n * 2);
+    var dv = new DataView(buf);
+    function ws(o, s){ for (var k = 0; k < s.length; k++) dv.setUint8(o + k, s.charCodeAt(k)); }
+    ws(0, "RIFF"); dv.setUint32(4, 36 + n * 2, true); ws(8, "WAVE"); ws(12, "fmt ");
+    dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+    dv.setUint32(24, rate, true); dv.setUint32(28, rate * 2, true);
+    dv.setUint16(32, 2, true); dv.setUint16(34, 16, true);
+    ws(36, "data"); dv.setUint32(40, n * 2, true);
+    for (i = 0; i < n; i++){
+      var s = f32[i]; if (s > 1) s = 1; else if (s < -1) s = -1;
+      dv.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7FFF, true);
+    }
+    try { return URL.createObjectURL(new Blob([buf], { type: "audio/wav" })); } catch(e){ return null; }
+  }
+
+  function flushWav(){
+    clearTimeout(S.wavT); S.wavT = null;
+    var parts = S.wavPend || [], total = S.wavPendN || 0, i, off = 0;
+    S.wavPend = []; S.wavPendN = 0;
+    if (!total) return;
+    var all = new Float32Array(total);
+    for (i = 0; i < parts.length; i++){ all.set(parts[i], off); off += parts[i].length; }
+    var url = wavUrl(all, 24000);
+    if (!url) return;
+    S.wavQ.push(url);
+    pumpWav();
+  }
+
+  function pumpWav(){
+    if (!spkOutEl || S.wavBusy || !S.wavQ.length) return;
+    var url = S.wavQ.shift();
+    S.wavBusy = true; S.wavCur = url;
+    try { spkOutEl.src = url; spkOutEl.volume = 1; spkOutEl.muted = false; } catch(e){ S.wavBusy = false; return; }
     try {
-      if (!S.outCtx.createMediaStreamDestination) return;
-      S.outDest = S.outCtx.createMediaStreamDestination();
-      S.outGain = S.outCtx.createGain();
-      S.outGain.gain.value = 1;
-      S.outGain.connect(S.outDest);
-      spkOutEl.srcObject = S.outDest.stream;
-      /* 안드로이드는 마이크를 잡고 있으면 출력이 수화부로 가기 쉽다.
-         지원하는 기기면 스피커를 콕 집어 내보낸다(안 되면 그냥 둔다). */
-      try {
-        if (typeof spkOutEl.setSinkId === "function") spkOutEl.setSinkId("speaker").catch(function(){});
-      } catch(e){}
-      spkOutEl.muted = false;
-      spkOutEl.volume = 1;
-      var pr = spkOutEl.play();
-      if (pr && typeof pr.catch === "function") pr.catch(function(){ dropOutRoute(); });
-    } catch(e){ dropOutRoute(); }
+      var p = spkOutEl.play();
+      if (p && typeof p.catch === "function") p.catch(function(){ S.wavBusy = false; });
+    } catch(e){ S.wavBusy = false; }
   }
 
-  function dropOutRoute(){
-    try { if (S.outGain) S.outGain.disconnect(); } catch(e){}
-    S.outGain = null; S.outDest = null;
-    try { if (spkOutEl) spkOutEl.srcObject = null; } catch(e){}
-  }
+  if (spkOutEl) spkOutEl.addEventListener("ended", function(){
+    if (S.wavCur){ try { URL.revokeObjectURL(S.wavCur); } catch(e){} S.wavCur = null; }
+    S.wavBusy = false;
+    pumpWav();
+  });
 
   /* 진단 한 줄: 이번 세션에 모델 소리가 몇 조각 왔고 몇 조각을 실제로 냈는지 + 출력 상태. */
   function audioDiagText(){
     if (!S.want) return "소리 —";
     if (!audioPlays()) return "소리 자막 전용(음성 끔)";
     var t = "오디오 받음 " + (S.rxAudio || 0) + " · 재생 " + (S.playAudio || 0) + " · 출력 " + outStateText();
-    t += " · 길 " + (S.outGain ? "스피커" : "기본");
+    t += " · 길 " + (spkOutEl ? "파일" : "기본");
     if (S.sayN) t += " · 읽어줌 " + S.sayN;
     return t;
   }
 
   function stopPlayback(){
-    var list = S.srcs || [], i;
-    for (i = 0; i < list.length; i++){ try { list[i].stop(0); } catch(e){} }
-    S.srcs = [];
-    S.nextStart = 0;
+    S.wavQ = []; S.wavPend = []; S.wavPendN = 0;
+    clearTimeout(S.wavT); S.wavT = null;
+    if (S.wavCur){ try { URL.revokeObjectURL(S.wavCur); } catch(e){} S.wavCur = null; }
+    try { if (spkOutEl){ spkOutEl.pause(); spkOutEl.removeAttribute("src"); } } catch(e){}
+    S.wavBusy = false;
   }
 
   function playPcm(b64){
@@ -1757,13 +1777,6 @@
       return;
     }
     initOut();
-    /* 받았는데 낼 곳이 없으면(컨텍스트 생성 실패·닫힘) 조용히 버리지 않고 진단에 드러낸다.
-       이때 소리는 아래 읽어 주기가 대신한다. */
-    if (!S.outCtx){ renderDiag(); return; }
-    wakeOut();                          /* 멈춰 있던 출력 컨텍스트를 여기서도 한 번 살려 본다 */
-    /* 그래도 아직 멈춰 있으면 버퍼를 걸지 않는다 — 멈춘 시계에 쌓아 두면 나중에 한꺼번에
-       터져 나오고, 그동안에는 여전히 무음이기 때문이다. 이때는 읽어 주기가 답을 읽는다. */
-    if (S.outCtx.state && S.outCtx.state !== "running"){ renderDiag(); return; }
     var bin, i;
     try { bin = atob(b64); } catch(e){ return; }
     var n = bin.length >> 1;
@@ -1782,27 +1795,15 @@
          약한 신호는 더 키워 주는 곡선이 필요해 tanh(x·g)에 g를 크게 잡는다. */
       f32[i] = volG > 1.001 ? Math.tanh(xs * volG * 1.2) : xs * volG;
     }
-    var buf;
-    try { buf = S.outCtx.createBuffer(1, n, 24000); } catch(e){ return; }
-    try {
-      if (buf.copyToChannel) buf.copyToChannel(f32, 0);
-      else buf.getChannelData(0).set(f32);
-    } catch(e){
-      try { buf.getChannelData(0).set(f32); } catch(e2){ return; }
-    }
-    var src;
-    try { src = S.outCtx.createBufferSource(); } catch(e){ return; }
-    try { src.buffer = buf; src.connect(S.outGain || S.outCtx.destination); } catch(e){ return; }
-    var now = S.outCtx.currentTime || 0;
-    /* 첫 조각은 35ms 만 미루고 바로 내보내고, 뒤따르는 조각은 큐에 이어 붙인다. */
-    var t = Math.max(now + 0.035, S.nextStart || 0);
-    try { src.start(t); } catch(e){ return; }
-    S.nextStart = t + buf.duration;
-    S.srcs.push(src);
+    /* 받은 조각을 잠시 모았다가(0.5초 또는 120ms 고요) WAV 하나로 묶어 재생한다. */
+    S.wavPend.push(f32);
+    S.wavPendN += n;
+    clearTimeout(S.wavT);
+    S.wavT = setTimeout(function(){ S.wavT = null; flushWav(); }, 120);
+    if (S.wavPendN >= 12000) flushWav();
     S.playAudio = (S.playAudio || 0) + 1;
     sayYield();                        /* 모델 음성이 나왔으니 맡겨 둔 읽어 주기는 접는다 */
     renderDiag();
-    src.onended = function(){ S.srcs = S.srcs.filter(function(x){ return x !== src; }); };
   }
 
   /* ── 카메라 AI 읽어 주기(음성 보장) ─────────────────
@@ -3771,8 +3772,10 @@
     clearTimeout(S.workletT); S.workletT = null;
     S.inNode = null; S.srcNode = null; S.gainNode = null;
     S.inCtx = null; S.outCtx = null;
-    S.outGain = null; S.outDest = null;
-    try { if (spkOutEl) spkOutEl.srcObject = null; } catch(e){}
+    S.wavQ = []; S.wavPend = []; S.wavPendN = 0; clearTimeout(S.wavT); S.wavT = null;
+    if (S.wavCur){ try { URL.revokeObjectURL(S.wavCur); } catch(e){} S.wavCur = null; }
+    S.wavBusy = false;
+    try { if (spkOutEl){ spkOutEl.pause(); spkOutEl.removeAttribute("src"); } } catch(e){}
     S.rebuildMic = null;
     S.raw = []; S.head = 0; S.nextStart = 0; S.srcs = [];
     S.micOn = false;
